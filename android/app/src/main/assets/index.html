@@ -78,9 +78,9 @@
 
   /* top-down store */
   #storeWrap{display:flex;justify-content:center}
-  #storeCanvas{width:100%;max-width:1150px;height:auto;border:1px solid var(--line);border-radius:12px;
+  #storeCanvas{width:100%;max-width:1600px;height:auto;border:1px solid var(--line);border-radius:12px;
     background:#101a28;touch-action:none;display:block}
-  #touchCtl{display:flex;justify-content:space-between;align-items:center;margin:10px auto 0;max-width:1150px}
+  #touchCtl{display:flex;justify-content:space-between;align-items:center;margin:10px auto 0;max-width:1600px}
   .dpad{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,44px);gap:4px}
   .dpad button{font-size:16px;padding:0;border-radius:10px}
   #shelfPop{position:fixed;inset:0;background:rgba(4,8,14,.7);display:none;align-items:center;justify-content:center;z-index:60}
@@ -136,8 +136,27 @@
   .front img{width:100%;height:100%;object-fit:cover;display:block}
   .card.r-u .front{border-color:var(--u)} .card.r-r .front{border-color:var(--r)}
   .card.r-m .front{border-color:var(--m);box-shadow:0 0 14px rgba(255,138,61,.35)}
-  .card.foil .front{box-shadow:inset 0 0 12px rgba(150,240,255,.45)}
+  .card.foil .front{box-shadow:inset 0 0 12px rgba(150,240,255,.45);overflow:hidden}
   .card.r-m.foil .front{box-shadow:0 0 16px rgba(255,138,61,.5),inset 0 0 12px rgba(150,240,255,.45)}
+  /* holographic foiling: iridescent band sweeping across the card face */
+  .card.foil .front::after{
+    content:"";position:absolute;inset:-30%;pointer-events:none;z-index:1;
+    background:linear-gradient(115deg,
+      transparent 28%, rgba(255,64,224,.16) 36%, rgba(64,224,255,.20) 44%,
+      rgba(255,255,255,.50) 50%, rgba(120,255,140,.18) 56%, rgba(255,200,64,.16) 64%, transparent 72%);
+    background-size:260% 260%;
+    mix-blend-mode:screen;
+    animation:foilSweep 3.4s ease-in-out infinite;
+  }
+  .card.ser .front::after{
+    background:linear-gradient(115deg,
+      transparent 18%, rgba(255,0,200,.34) 30%, rgba(0,255,255,.38) 42%,
+      rgba(255,255,255,.75) 50%, rgba(125,255,0,.36) 58%, rgba(255,157,0,.32) 70%, transparent 82%);
+    background-size:220% 220%;
+    animation-duration:2.1s;
+  }
+  @keyframes foilSweep{0%,100%{background-position:130% 50%}50%{background-position:-30% 50%}}
+  .card .front .priceTag{position:relative;z-index:2}
   .back{background:repeating-linear-gradient(45deg,#1b2f4b 0 10px,#16273f 10px 20px);
     border:2px solid #33507a;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px}
   .back .pk{font-size:26px;opacity:.85}
@@ -179,7 +198,7 @@
 <body>
 
 <header>
-  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v3.8</span></div>
+  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v3.9</span></div>
   <div class="stats">
     <div class="stat"><label>Cash</label><b id="cash">$0.00</b></div>
     <div class="stat"><label>Sealed stock</label><b id="sealedVal">$0.00</b></div>
@@ -208,7 +227,7 @@
 
 <section class="tabPage" data-page="store">
   <h2 class="sec">Your store <span class="tag">tap the floor to walk · tap a shelf → assign product &amp; price · tap a crate to order · tap 🎴 to rip</span></h2>
-  <div id="storeWrap"><canvas id="storeCanvas" width="960" height="520"></canvas></div>
+  <div id="storeWrap"><canvas id="storeCanvas" width="1152" height="624"></canvas></div>
   <div id="touchCtl">
     <span class="note" id="storeLive"></span>
   </div>
@@ -816,9 +835,10 @@ async function openPack(type){
     if(sl.token) c.price = 0;
     if(c.price > (S.stats.best?S.stats.best.price:0)) S.stats.best = {name:c.name, price:c.price, img:c.img, set:c.set};
     const idx=pack.items.length;
-    pack.items.push({...c, acq:c.price, sell:false, uid:S.uid++});
+    pack.items.push({...c, acq:c.price, sell:false, serial:!!sl.serial, uid:S.uid++});
     el.classList.remove("pending","r-c","r-u","r-r","r-m"); el.classList.add("r-"+c.rarity[0]);
     if(c.foil) el.classList.add("foil");
+    if(sl.serial) el.classList.add("ser");
     const front=el.querySelector(".front");
     front.innerHTML=(c.img?`<img src="${cacheImg(c.img)}" alt="" onerror="this.style.display='none'">`:`<div style="padding:10px;font-size:12px">${c.name}</div>`)
       +`<div class="priceTag"><span>${fmt(c.price)}</span><span class="nm">${c.name}</span></div>`;
@@ -1037,7 +1057,7 @@ function cardHTML(c){
   const pct=c.acq>0.01?(d/c.acq*100):(d>0.01?100:0);
   const badge=Math.abs(d)<0.005?"":`<span class="delta ${d>0?"up":"down"}">${d>0?"▲":"▼"}${Math.abs(pct).toFixed(0)}%</span>`;
   const loc=c.loc||"std", mu=MARKUP[loc]||1;
-  return `<div class="card flipped r-${c.rarity[0]} ${c.foil?"foil":""}" title="${c.name} · ${c.set} #${c.cn}${c.foil?" · foil":""} · ${loc}${mu>1?` (+${Math.round((mu-1)*100)}%)`:""} · cost ${fmt(c.acq)}">
+  return `<div class="card flipped r-${c.rarity[0]} ${c.foil?"foil":""} ${c.serial?"ser":""}" title="${c.name} · ${c.set} #${c.cn}${c.foil?" · foil":""} · ${loc}${mu>1?` (+${Math.round((mu-1)*100)}%)`:""} · cost ${fmt(c.acq)}">
     <div class="inner"><div class="face front">${c.img?`<img loading="lazy" src="${cacheImg(c.img)}" alt="" onerror="this.style.display='none'">`:""}
       <div class="priceTag"><span>${fmt(c.price*mu)} ${badge}</span><span class="nm">${LOC_ICON[loc]}${c.foil?"✨":""}${c.name}</span></div>
     </div></div>
@@ -1310,12 +1330,14 @@ function drawFixture(g,cx,cy,icon,color,label){
   gr.addColorStop(0,color); gr.addColorStop(1,shade(color));
   g.fillStyle=gr; rr(g,px+2,py+2,TS-4,TS-4,7); g.fill();
   g.font="17px system-ui"; g.fillText(icon,px+TS/2,py+TS*0.45);
-  if(label){ g.fillStyle="#8b9bb0"; g.font="11px system-ui"; g.fillText(label,px+TS/2,py+TS+9); }
+  if(label){ g.fillStyle="#d5e2f2"; g.font="bold 11px system-ui"; g.fillText(label,px+TS/2,py+TS+9); }
 }
 function drawStore(){
   if(S.tab!=="store") return;
   const cv=$("storeCanvas"); if(!sctx) sctx=cv.getContext("2d");
-  const g=sctx; g.clearRect(0,0,cv.width,cv.height);
+  const g=sctx; const SS=cv.width/(24*40);
+  g.setTransform(SS,0,0,SS,0,0);
+  g.clearRect(0,0,24*40,13*40);
   for(let y=0;y<MAP.length;y++)for(let x=0;x<MAP[y].length;x++){
     const ch=MAP[y][x],px=x*TS,py=y*TS;
     if(ch==="#"){
@@ -1324,8 +1346,15 @@ function drawStore(){
       g.fillStyle=gr; g.fillRect(px,py,TS,TS);
       g.fillStyle="#1c2b3f"; g.fillRect(px,py,TS,3);
     }else{
-      g.fillStyle=((x+y)%2)?"#182634":"#203347"; g.fillRect(px,py,TS,TS);
-      g.strokeStyle="rgba(0,0,0,.14)"; g.lineWidth=1; g.strokeRect(px+.5,py+.5,TS-1,TS-1);
+      g.fillStyle=(y%2)?"#2e2318":"#382b1d"; g.fillRect(px,py,TS,TS);
+      g.fillStyle="rgba(0,0,0,.32)"; g.fillRect(px,py,TS,1.2);
+      if(((x+(y%2))%2)===0) g.fillRect(px,py,1.2,TS);          // plank end every 2 tiles, staggered
+      const seed=(x*7+y*13)%11;
+      g.fillStyle="rgba(255,215,160,.06)";
+      g.fillRect(px+2,py+TS*0.3,TS-6,1);
+      g.fillRect(px+4+(seed*2)%12,py+TS*0.55,TS*0.55+seed,1);
+      g.fillRect(px+2,py+TS*0.8,TS-6,1);
+      g.fillStyle="rgba(0,0,0,.12)"; g.fillRect(px,py+TS-1,TS,1);
     }
   }
   for(const wx of [4,10,16]){
@@ -1335,11 +1364,14 @@ function drawStore(){
     g.strokeStyle="#2a3f58"; g.lineWidth=3; rr(g,wx*TS,TS*0.18,TS*3,TS*0.64,6); g.stroke();
     g.fillStyle="rgba(255,255,255,.25)"; g.fillRect(wx*TS+TS,TS*0.18,3,TS*0.64);
     g.fillStyle="#2a3f58"; g.fillRect(wx*TS-3,TS*0.82,TS*3+6,4);
+    g.strokeStyle="#2a3f58"; g.lineWidth=2.5; g.beginPath();
+    g.moveTo(wx*TS+TS*1.5,TS*0.18); g.lineTo(wx*TS+TS*1.5,TS*0.82);
+    g.moveTo(wx*TS,TS*0.5); g.lineTo(wx*TS+TS*3,TS*0.5); g.stroke();
   }
   for(const L of [[6,6],[12,5],[18,8],[8,10]]){
-    const rg=g.createRadialGradient(L[0]*TS,L[1]*TS,10,L[0]*TS,L[1]*TS,110);
+    const rg=g.createRadialGradient(L[0]*TS,L[1]*TS,14,L[0]*TS,L[1]*TS,150);
     rg.addColorStop(0,"rgba(255,225,150,.15)"); rg.addColorStop(1,"rgba(255,225,150,0)");
-    g.fillStyle=rg; g.fillRect(L[0]*TS-110,L[1]*TS-110,220,220);
+    g.fillStyle=rg; g.fillRect(L[0]*TS-150,L[1]*TS-150,300,300);
   }
   g.fillStyle="#5e2f3a"; rr(g,9.6*TS,10.9*TS,3.8*TS,1.15*TS,8); g.fill();
   g.strokeStyle="#7c4353"; g.lineWidth=2; rr(g,9.8*TS,11.02*TS,3.4*TS,0.9*TS,6); g.stroke();
@@ -1353,7 +1385,7 @@ function drawStore(){
     g.beginPath(); g.moveTo(px+10,py+4); g.lineTo(px+TS*2-10,py+TS-10);
     g.moveTo(px+TS*2-10,py+4); g.lineTo(px+10,py+TS-10); g.stroke();
     g.fillStyle="#cbd6e2"; g.font="12px system-ui"; g.fillText(fmt(prodCost(p.key)), px+TS, py+TS+10);
-    g.fillStyle="#9fb3cc"; g.font="11px system-ui"; g.fillText("tap=order", px+TS, py-12);
+    g.fillStyle="#d5e2f2"; g.font="bold 11px system-ui"; g.fillText("tap=order", px+TS, py-12);
   }
   S.shelves.forEach((sh,i)=>{
     const s=SHELVES[i],px=s.c*TS,py=s.r*TS;
@@ -1384,6 +1416,9 @@ function drawStore(){
   drawFixture(g,3,9.5,"🎴","#8a4f4f","rip");
   drawFixture(g,13.5,9.5,"💰","#b08a2e","till");
   drawFixture(g,18,9.5,"🪴","#3f7a4f","");
+  g.fillStyle="#3a4238"; rr(g,10.9*TS,11.08*TS,2.2*TS,0.78*TS,5); g.fill();
+  g.strokeStyle="#66735c"; g.lineWidth=1.5; rr(g,11.05*TS,11.18*TS,1.9*TS,0.58*TS,4); g.stroke();
+  g.fillStyle="#e8e2c8"; g.font="bold 8px system-ui"; g.fillText("WELCOME",12*TS,11.47*TS);
   g.fillStyle="#12202f"; g.fillRect(10*TS,12*TS,4*TS,TS);
   g.strokeStyle="#3fb950"; g.lineWidth=2; g.strokeRect(10*TS+4,12*TS+4,4*TS-8,TS-8);
   g.fillStyle="#3fb950"; g.font="12px system-ui"; g.fillText("🚪 IN / OUT",12*TS,12.5*TS);
@@ -1404,13 +1439,16 @@ function drawStore(){
   g.strokeStyle="#231a02"; g.lineWidth=2.5; g.stroke();
   g.fillStyle="#231a02";
   g.beginPath(); g.arc(p.x*TS-3,p.y*TS-2,1.6,0,7); g.arc(p.x*TS+3,p.y*TS-2,1.6,0,7); g.fill();
-  g.font="bold 10px system-ui"; g.fillText("you", p.x*TS, p.y*TS+22);
+  g.fillStyle="#ffd76a"; g.font="bold 11px system-ui"; g.fillText("you", p.x*TS, p.y*TS+22);
   for(const f of ST.floats){
     g.globalAlpha=Math.max(0,1-f.t/1.8);
     g.fillStyle=f.txt.startsWith("+")?"#7dff9b":f.txt.startsWith("-")?"#ff9d95":"#ffd76a";
     g.font="bold 15px system-ui"; g.fillText(f.txt, f.x*TS, f.y*TS);
     g.globalAlpha=1;
   }
+  const vg=g.createRadialGradient(480,260,190,480,260,580);
+  vg.addColorStop(0,"rgba(0,0,0,0)"); vg.addColorStop(1,"rgba(3,7,12,.40)");
+  g.fillStyle=vg; g.fillRect(0,0,24*40,13*40);
   const live=$("storeLive");
   if(live) live.textContent=`in store: ${ST.customers.length} · served: ${S.stats.custServed||0} for ${fmt(S.stats.custSales||0)}`;
 }
