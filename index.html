@@ -1,0 +1,1351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d1117">
+<title>Deck &amp; Dollar — TCG Card Shop</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161d27; --panel2:#1c2532; --line:#2a3646;
+    --ink:#e8eef5; --dim:#8b9bb0; --gold:#f0b429; --gold2:#ffd76a;
+    --good:#3fb950; --bad:#f85149; --accent:#2f81f7;
+    --c:#9aa7b5; --u:#7ee0a3; --r:#f0c060; --m:#ff8a3d;
+  }
+  *{box-sizing:border-box}
+  html{
+    margin:0;
+    /* padding on html (not body) so webviews count the bottom padding in scroll extent */
+    padding:18px 22px 72px;
+    background:var(--bg) radial-gradient(1200px 600px at 70% -10%, #14263a 0%, var(--bg) 55%) fixed;
+  }
+  body{
+    margin:0; padding:0;
+    color:var(--ink);
+    font:15px/1.45 system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  }
+  body::after{content:"";display:block;height:16px}
+  header{display:flex;flex-wrap:wrap;align-items:center;gap:18px;margin-bottom:14px}
+  .brand{font-size:24px;font-weight:800;letter-spacing:.3px}
+  .brand .sub{display:block;font-size:11px;font-weight:500;color:var(--dim);letter-spacing:2px;text-transform:uppercase}
+  .stats{display:flex;gap:10px;flex-wrap:wrap;margin-left:auto}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 14px;min-width:96px;text-align:right}
+  .stat label{display:block;font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:var(--dim)}
+  .stat b{font-size:17px;font-variant-numeric:tabular-nums}
+  #pl.pos{color:var(--good)} #pl.neg{color:var(--bad)}
+
+  .controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--panel);
+    border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:6px}
+  select,input[type=number],button{font:inherit;color:var(--ink);border-radius:9px;border:1px solid var(--line);background:var(--panel2);padding:7px 11px;cursor:pointer}
+  input[type=number]{width:86px;cursor:text}
+  select{max-width:340px}
+  button.primary{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#231a02;border-color:#a87d12;font-weight:800}
+  button:disabled{filter:grayscale(.85) brightness(.65);cursor:not-allowed}
+  button.ghost{background:transparent}
+  button:active{transform:translateY(1px)}
+  .note{color:var(--dim);font-size:12px}
+  .substats{color:var(--dim);font-size:12px;margin:2px 4px 14px}
+  .substats b{color:var(--ink)}
+
+  /* upgrades */
+  #upGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-bottom:6px}
+  .upCard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:7px}
+  .upCard h3{margin:0;font-size:14px;display:flex;align-items:center;gap:8px}
+  .upCard .lvl{font-size:11px;color:var(--gold2);font-weight:700}
+  .upCard .d{font-size:12px;color:var(--dim);flex:1}
+  .upCard.done{border-color:#2c6e37}
+  .capfull{color:var(--bad)}
+
+  /* tabs */
+  #tabs{display:flex;gap:6px;margin:6px 2px 16px;flex-wrap:wrap}
+  .tab{padding:9px 20px;border-radius:10px 10px 4px 4px;background:var(--panel);border:1px solid var(--line);
+    border-bottom-width:3px;font-weight:700;color:var(--dim);cursor:pointer}
+  .tab.active{color:var(--gold2);border-bottom-color:var(--gold);background:var(--panel2)}
+  .tab:not(.active):hover{color:var(--ink)}
+
+  /* overview */
+  .ovGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:12px;margin-bottom:12px}
+  .ovTile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .ovTile label{font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:var(--dim);display:block;margin-bottom:2px}
+  .ovTile b{font-size:20px;font-variant-numeric:tabular-nums}
+  .bar{height:6px;background:#0b1220;border-radius:4px;margin-top:8px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--accent);border-radius:4px;transition:width .3s}
+  .bar i.warn{background:var(--bad)}
+
+  /* rip console */
+  #ripGrid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .ripBtn{font-size:15px;padding:9px 16px}
+
+  /* top-down store */
+  #storeWrap{display:flex;justify-content:center}
+  #storeCanvas{width:100%;max-width:920px;height:auto;border:1px solid var(--line);border-radius:12px;
+    background:#101a28;touch-action:none;display:block}
+  #touchCtl{display:flex;justify-content:space-between;align-items:center;margin:10px auto 0;max-width:920px}
+  .dpad{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,44px);gap:4px}
+  .dpad button{font-size:16px;padding:0;border-radius:10px}
+  #shelfPop{position:fixed;inset:0;background:rgba(4,8,14,.7);display:none;align-items:center;justify-content:center;z-index:60}
+  #shelfPop.show{display:flex}
+  #shelfPopCard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;
+    width:min(360px,92vw);display:flex;flex-direction:column;gap:10px}
+  #shelfPopCard h3{margin:0;font-size:16px;color:var(--gold2)}
+  #shelfPopCard select{width:100%}
+  #shelfPopCard input{width:100px}
+
+  h2.sec{font-size:17px;margin:22px 2px 8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  h2.sec .tag{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--dim);font-weight:600}
+  h2.sec .val{color:var(--gold2);font-weight:700;font-variant-numeric:tabular-nums;font-size:14px}
+
+  /* order sheet */
+  #orderTable{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  #orderTable th,#orderTable td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+  #orderTable th{font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:var(--dim);background:var(--panel2)}
+  #orderTable tr:last-child td{border-bottom:none}
+  #orderTable td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  .prodName{font-weight:700}
+  .prodContents{font-size:11.5px;color:var(--dim)}
+  .seticon{width:26px;height:26px;float:left;margin-right:9px;background:#0b1220;border-radius:6px;padding:2px}
+  .evGood{color:var(--good)} .evBad{color:var(--bad)}
+
+  /* sealed shelf */
+  #sealedShelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .shelfCard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .shelfCard h3{margin:0 0 2px;font-size:15px}
+  .shelfCard .qty{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+  .shelfCard .row{display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap}
+  .shelfCard.empty{opacity:.45}
+
+  /* pack modal */
+  #overlay{position:fixed;inset:0;background:rgba(4,8,14,.82);backdrop-filter:blur(3px);
+    display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+  #overlay.show{display:flex}
+  #packBox{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:18px 20px;max-width:1150px;width:100%;max-height:94vh;overflow:auto}
+  #packTitle{display:flex;align-items:baseline;gap:12px;margin-bottom:4px;flex-wrap:wrap}
+  #packTitle h2{margin:0;font-size:18px}
+  #packTotal{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--dim)}
+  #packTotal b{color:var(--gold2);font-size:18px}
+  #slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px;margin:14px 0}
+  .packActions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+
+  /* cards */
+  .card{position:relative;aspect-ratio:175/244;border-radius:10px;perspective:900px;user-select:none}
+  .inner{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .55s cubic-bezier(.2,.7,.3,1)}
+  .card.flipped .inner{transform:rotateY(180deg)}
+  .face{position:absolute;inset:0;backface-visibility:hidden;border-radius:10px;overflow:hidden}
+  .front{transform:rotateY(180deg);background:var(--panel2);border:2px solid var(--c)}
+  .front img{width:100%;height:100%;object-fit:cover;display:block}
+  .card.r-u .front{border-color:var(--u)} .card.r-r .front{border-color:var(--r)}
+  .card.r-m .front{border-color:var(--m);box-shadow:0 0 14px rgba(255,138,61,.35)}
+  .card.foil .front{box-shadow:inset 0 0 12px rgba(150,240,255,.45)}
+  .card.r-m.foil .front{box-shadow:0 0 16px rgba(255,138,61,.5),inset 0 0 12px rgba(150,240,255,.45)}
+  .back{background:repeating-linear-gradient(45deg,#1b2f4b 0 10px,#16273f 10px 20px);
+    border:2px solid #33507a;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px}
+  .back .pk{font-size:26px;opacity:.85}
+  .back .pkname{font-size:9px;letter-spacing:1px;color:#7f9cc4;text-transform:uppercase}
+  .card.pending .back{animation:pulse 1.1s ease-in-out infinite}
+  /* flat fallback for webviews without 3D transforms/backface-visibility */
+  .no3d .inner{transform:none!important;transition:none}
+  .no3d .face.front{transform:none;visibility:hidden}
+  .no3d .card.flipped .face.front{visibility:visible}
+  .no3d .card.flipped .face.back{visibility:hidden}
+  @keyframes pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.45)}}
+  .priceTag{position:absolute;left:0;right:0;bottom:0;padding:3px 7px;font-size:12px;font-weight:700;
+    background:linear-gradient(0deg,rgba(0,0,0,.88),rgba(0,0,0,.0));display:flex;justify-content:space-between;gap:4px}
+  .priceTag .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:#cbd6e2;font-size:10px}
+  .card .mark{position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+    background:rgba(10,40,15,.62);font-weight:900;color:#b6ffb8;font-size:14px;border-radius:8px;text-shadow:0 1px 3px #000;z-index:2}
+  .card.selling .mark{display:flex}
+  .card:not(.flipped){pointer-events:none}
+  .slotLabel{position:absolute;top:4px;left:5px;font-size:9px;letter-spacing:.5px;color:#fff;background:rgba(0,0,0,.55);
+    border-radius:5px;padding:1px 5px;z-index:2;text-transform:uppercase}
+
+  /* singles shelf */
+  #invGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:12px}
+  .sellBtn{position:absolute;top:5px;right:5px;z-index:3;background:rgba(12,22,14,.85);color:#b6ffb8;
+    border:1px solid #2c6e37;border-radius:7px;font-size:11px;font-weight:800;padding:3px 7px;cursor:pointer;display:none}
+  #invGrid .card:hover .sellBtn{display:block}
+  .delta{font-size:10px;font-weight:800;padding:0 4px;border-radius:5px;background:rgba(0,0,0,.55)}
+  .delta.up{color:#7dff9b}.delta.down{color:#ff9d95}
+  .empty{color:var(--dim);border:1px dashed var(--line);border-radius:12px;padding:34px;text-align:center;grid-column:1/-1}
+
+  #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(80px);opacity:0;
+    background:#202b3a;border:1px solid var(--line);color:var(--ink);padding:9px 16px;border-radius:10px;
+    font-size:13px;transition:all .25s;z-index:99;max-width:80vw}
+  #toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+  .spinner{display:inline-block;width:12px;height:12px;border:2px solid var(--dim);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v3.4</span></div>
+  <div class="stats">
+    <div class="stat"><label>Cash</label><b id="cash">$0.00</b></div>
+    <div class="stat"><label>Sealed stock</label><b id="sealedVal">$0.00</b></div>
+    <div class="stat"><label>Singles</label><b id="invVal">$0.00</b></div>
+    <div class="stat"><label>Net worth</label><b id="netWorth">$0.00</b></div>
+    <div class="stat"><label>P/L</label><b id="pl">$0.00</b></div>
+  </div>
+</header>
+
+<section class="controls">
+  <label class="note">Stocking set:&nbsp;<select id="setSel"></select></label>
+  <button id="refresh" title="Re-fetch live Scryfall USD prices for your singles">↻ Refresh prices</button>
+  <span class="note" id="priceStamp"></span>
+  <span class="note" style="margin-left:auto" id="netStatus">checking Scryfall…</span>
+</section>
+<div class="substats" id="substats"></div>
+
+<div id="tabs">
+  <button class="tab" data-tab="store">🏬 Store</button>
+  <button class="tab" data-tab="overview">🏪 Overview</button>
+  <button class="tab" data-tab="buying">📦 Buying</button>
+  <button class="tab" data-tab="selling">💵 Selling</button>
+  <button class="tab" data-tab="ripping">🎴 Ripping</button>
+</div>
+
+<section class="tabPage" data-page="store">
+  <h2 class="sec">Your store <span class="tag">tap a shelf → assign product &amp; price · tap a crate to order · tap 🎴 to rip · customers shop the shelves themselves</span></h2>
+  <div id="storeWrap"><canvas id="storeCanvas" width="768" height="416"></canvas></div>
+  <div id="touchCtl">
+    <div class="dpad">
+      <span></span><button data-dir="up">▲</button><span></span>
+      <button data-dir="left">◀</button><span></span><button data-dir="right">▶</button>
+      <span></span><button data-dir="down">▼</button><span></span>
+    </div>
+    <span class="note" id="storeLive"></span>
+  </div>
+  <div id="shelfPop">
+    <div id="shelfPopCard">
+      <h3 id="spTitle">Shelf</h3>
+      <label>Product&nbsp;<select id="spProd"></select></label>
+      <div id="spPriceRow">Price&nbsp;$&nbsp;<input type="number" id="spPrice" step="0.50" min="0"></div>
+      <div class="note" id="spInfo"></div>
+      <button class="primary" id="spDone">Done</button>
+    </div>
+  </div>
+</section>
+
+<section class="tabPage" data-page="overview">
+  <div id="ovSummary"></div>
+  <h2 class="sec">Store upgrades <span class="tag" id="upNote"></span></h2>
+  <div id="upGrid"></div>
+</section>
+
+<section class="tabPage" data-page="buying">
+  <h2 class="sec">Wholesale order sheet <span class="tag" id="orderNote">2026 US MSRP × 0.85 trade discount · card value from live Scryfall set prices</span></h2>
+  <table id="orderTable"><tbody id="orderBody"></tbody></table>
+</section>
+
+<section class="tabPage" data-page="selling">
+  <h2 class="sec">Sealed shelf <span class="tag" id="sealedCap"></span> <span class="tag">customers pay market ± tolerance — big markups scare them off</span></h2>
+  <div id="sealedShelf"></div>
+  <h2 class="sec">Singles shelf <span class="note" id="invCount"></span> <span class="val" id="invVal2"></span>
+    <span class="tag" id="singlesCap"></span>
+    <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+      <select id="sortSel" title="Sort singles">
+        <option value="new">Newest first</option>
+        <option value="val">Most valuable</option>
+        <option value="delta">Biggest gain</option>
+        <option value="name">Name A→Z</option>
+      </select>
+      <button id="sellCommons">Bulk-sell commons</button>
+      <button class="ghost" id="resetBtn" title="Start a new shop">New shop</button>
+    </span>
+  </h2>
+  <div id="invGrid"></div>
+</section>
+
+<section class="tabPage" data-page="ripping">
+  <h2 class="sec">Rip console <span class="tag">rip your own stock — cards go on the singles shelf</span></h2>
+  <div id="ripConsole"></div>
+</section>
+
+<div id="overlay">
+  <div id="packBox">
+    <div id="packTitle">
+      <h2 id="packName">Opening…</h2>
+      <span class="note">click a card to mark it for the till</span>
+      <span id="packTotal">marked <b>$0.00</b></span>
+    </div>
+    <div id="slots"></div>
+    <div class="packActions">
+      <button id="markAll">Sell all</button>
+      <button id="unmarkAll">Keep all</button>
+      <button class="primary" id="packDone" disabled>Resolving…</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+const SF = "https://api.scryfall.com";
+const START_CASH = 1000.00, TRADE = 0.85, MYTHIC_RATE = 0.125;
+
+/* ---- shelf capacity & upgrades ---- */
+const CAP = { sealed:40, units:6, singles:50, bulk:150, glass:20, vault:10 };
+const RACK = { sealed:20, singles:25 };
+const MARKUP = { std:1, bulk:1, glass:1.05, vault:1.10 };
+const STORE_COST = [0,300,750,1500,3000,5000];   // cost to go from level i to i+1
+const SRACK_COST = [0,250,500,900];              // sealed racks, up to 3
+const LRACK_COST = [0,200,400,750];              // singles racks, up to 3
+const ONE_TIME   = { bulk:180, glass:450, vault:900 };
+function storeMult(){ return 1 + 0.25*(S.upgrades.store-1); }
+function caps(){
+  const u=S.upgrades, m=storeMult();
+  return {
+    sealed : Math.round((CAP.sealed  + u.sealedRack *RACK.sealed )*m),
+    units  : Math.max(2, Math.round(CAP.units*m)),
+    singles: Math.round((CAP.singles + u.singlesRack*RACK.singles)*m),
+    bulk   : u.bulk ? Math.round(CAP.bulk*m) : 0,
+    glass  : u.glass? Math.round(CAP.glass*m) : 0,
+    vault  : u.vault? Math.round(CAP.vault*m) : 0,
+  };
+}
+function singlesByLoc(){
+  const c={std:0,bulk:0,glass:0,vault:0};
+  for(const it of S.singles) c[it.loc||"std"]++;
+  return c;
+}
+const isCommonC = c => (c.rarity||"").toLowerCase().startsWith("c");
+function sealedUsed(){ return S.packs.play.n + S.packs.collector.n; }
+function unitsUsed(){ return S.units.bundle.n + S.units.commander.n; }
+function freeSinglesSlots(){
+  const cp=caps(), u=singlesByLoc();
+  return Math.max(0,(cp.singles-u.std)) + Math.max(0,(cp.bulk-u.bulk)) + Math.max(0,(cp.glass-u.glass)) + Math.max(0,(cp.vault-u.vault));
+}
+/* best-fit placement: big cards to vault, $10+ to glass, under-threshold junk to bulk bin, rest to standard */
+function assignLoc(c, used, cp){
+  if(S.upgrades.vault && c.price>=50 && used.vault<cp.vault){ used.vault++; return "vault"; }
+  if(S.upgrades.glass && c.price>=10 && used.glass<cp.glass){ used.glass++; return "glass"; }
+  if(S.upgrades.bulk && c.price < (S.bulkThreshold||1) && used.bulk<cp.bulk){ used.bulk++; return "bulk"; }
+  if(used.std<cp.singles){ used.std++; return "std"; }
+  return null;
+}
+
+/* ---- researched Dec-2026 product line (US MSRP; Universes Beyond sets carry premium pricing) ----
+   sources: tcgreleases.com (Nauctis/Darkhold/TRK product guide, 2026-12-09),
+   draftsim.com play-booster pack spec (15 slots), vice.com Star Trek product pricing,
+   tradematches.app collector-pack spec (15 cards, 12+ foils, 5 rares+) */
+const UB_WORDS = ["star trek","marvel","spider","hobbit","avatar","ninja turtle","final fantasy","darkhold","lord of the rings","disney","sonic","street fighter","assassin"];
+const PRODUCTS = {
+  playDisplay:      {name:"Play Booster Display",      contents:ub=>`30 Play Boosters${ub?"":" + box topper"}`, packs:()=>30,
+                     msrp:ub=>ub?209.70:164.70, kind:"packs", packType:"play"},
+  collectorDisplay: {name:"Collector Booster Display", contents:()=>`12 Collector Boosters`, packs:()=>12,
+                     msrp:ub=>ub?455.88:323.88, kind:"packs", packType:"collector"},
+  bundle:           {name:"Bundle",                    contents:()=>`9 Play Boosters + foil promo + lands`, packs:()=>0,
+                     msrp:ub=>ub?89.99:57.99, kind:"unit"},
+  commander:        {name:"Commander Deck",            contents:()=>`100-card ready-to-play deck`, packs:()=>0,
+                     msrp:()=>74.99, kind:"unit"},
+};
+const isUB = name => UB_WORDS.some(w => (name||"").toLowerCase().includes(w));
+
+const $ = id => document.getElementById(id);
+if(!(window.CSS&&CSS.supports&&CSS.supports("backface-visibility","hidden")))
+  document.documentElement.classList.add("no3d");
+
+/* ---- state ---- */
+function freshState(){
+  return {cash:START_CASH,
+    packs:{play:{n:0,cost:0}, collector:{n:0,cost:0}},
+    units:{bundle:{n:0,cost:0}, commander:{n:0,cost:0}},
+    singles:[], retail:{play:6.99, collector:26.99, bundle:69.99, commander:74.99},
+    upgrades:{store:1, sealedRack:0, singlesRack:0, bulk:false, glass:false, vault:false},
+    bulkThreshold:1.00,
+    shelves:[{p:"playpack",price:6.99},{p:"colpack",price:26.99},{p:"singles",price:0},
+             {p:"bundle",price:69.99},{p:"deck",price:74.99},{p:null,price:0}],
+    stats:{opened:0,soldPacks:0,soldUnits:0,ripN:0,ripVal:0,custServed:0,custSales:0,best:null},
+    tab:"store",
+    lastCheck:null, uid:1};
+}
+let S = load() || freshState();
+if(S.bulkThreshold==null) S.bulkThreshold=1.00;   // migrate older v3 saves
+if(!S.tab) S.tab="overview";
+if(S.stats){ S.stats.ripN=S.stats.ripN||0; S.stats.ripVal=S.stats.ripVal||0; }
+function load(){ try{ const v=JSON.parse(localStorage.getItem("deckdollar_v3"));
+  return (v&&v.packs&&v.singles&&v.units&&v.upgrades)?v:null; }catch(e){ return null; } }
+function save(){ try{ localStorage.setItem("deckdollar_v3", JSON.stringify(S)); }catch(e){} }
+
+/* ---- helpers ---- */
+const fmt = n => "$" + (n||0).toFixed(2);
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+/* transport: direct only — Scryfall sends ACAO:* so it works from any origin we serve on.
+   (A sticky proxy-chain previously poisoned every request after one transient TypeError.) */
+async function fetchJSON(url, tries=2){
+  let err;
+  for(let i=0;i<=tries;i++){
+    try{
+      const r = await fetch(url);
+      if(r.status===429){ err=new Error("HTTP 429"); await sleep(1200+Math.random()*700); continue; }
+      if(!r.ok) throw new Error("HTTP "+r.status);
+      return await r.json();
+    }
+    catch(e){ err=e; if(i<tries) await sleep(450*(i+1)); }
+  }
+  throw err;
+}
+function toast(msg, ms=2800){
+  const t=$("toast"); t.innerHTML=msg; t.classList.add("show");
+  clearTimeout(toast._h); toast._h=setTimeout(()=>t.classList.remove("show"), ms);
+}
+let AC=null;
+function blip(freq=520, dur=0.07, type="triangle", gain=0.05){
+  try{
+    AC = AC || new (window.AudioContext||window.webkitAudioContext)();
+    const o=AC.createOscillator(), g=AC.createGain();
+    o.type=type; o.frequency.value=freq; g.gain.value=gain;
+    o.connect(g); g.connect(AC.destination); o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime+dur);
+    o.stop(AC.currentTime+dur+0.02);
+  }catch(e){}
+}
+
+/* ---- sets ---- */
+const FALLBACK_SETS = [
+  {code:"fra",name:"Reality Fracture"},{code:"trk",name:"Star Trek"},{code:"hob",name:"The Hobbit"},
+  {code:"msh",name:"Marvel Super Heroes"},{code:"sos",name:"Secrets of Strixhaven"},{code:"tmt",name:"TMNT"},
+  {code:"ecl",name:"Lorwyn Eclipsed"},{code:"tla",name:"ATLA"},{code:"spm",name:"Spider-Man"},
+  {code:"eoe",name:"Edge of Eternities"},{code:"fin",name:"Final Fantasy"},{code:"tdm",name:"Tarkir: Dragonstorm"}
+];
+let SETS = [];
+async function loadSets(){
+  try{
+    const d = await fetchJSON(`${SF}/sets`);
+    const today = new Date().toISOString().slice(0,10);
+    SETS = d.data
+      .filter(s => ["expansion","core"].includes(s.set_type))
+      .filter(s => s.released_at && s.released_at <= today)
+      .filter(s => (s.card_count||0) >= 150)
+      .sort((a,b) => b.released_at.localeCompare(a.released_at))
+      .slice(0, 14);
+    if(!SETS.length) throw new Error("no sets");
+  }catch(e){
+    SETS = FALLBACK_SETS.map(s=>({...s, icon_svg_uri:null}));
+    toast("Couldn't load live set list — using cached sets.");
+  }
+  $("setSel").innerHTML = SETS.map(s=>`<option value="${s.code}">${s.name}${isUB(s.name)?" ✦UB":""} (${s.code.toUpperCase()})</option>`).join("");
+}
+function currentSet(){ return SETS.find(s=>s.code===$("setSel").value) || SETS[0] || {code:"fra",name:"Reality Fracture"}; }
+
+/* ---- live set price table (real Scryfall prices for every card in the set) ---- */
+const EVcache = {};
+async function setPriceTable(code){
+  if(EVcache[code]) return EVcache[code];
+  const byRar = {common:[],uncommon:[],rare:[],mythic:[],land:[],any:[],anyFoil:[],foilByRar:{common:[],uncommon:[],rare:[],mythic:[]}};
+  let url = `${SF}/cards/search?q=set%3A${code}&unique=cards&per_page=100`;
+  let pages = 0;
+  while(url && pages++ < 8){
+    const d = await fetchJSON(url);
+    for(const c of d.data){
+      const p = parseFloat(c.prices&&c.prices.usd), pf = parseFloat(c.prices&&c.prices.usd_foil);
+      const v = isNaN(p)?0:p;
+      byRar.any.push(v);
+      if(!isNaN(pf)) byRar.anyFoil.push(pf);
+      if(/land/i.test(c.type_line||"")) byRar.land.push(v);
+      if(byRar[c.rarity]) byRar[c.rarity].push(v);
+      if(!isNaN(pf) && byRar.foilByRar[c.rarity]) byRar.foilByRar[c.rarity].push(pf);
+    }
+    url = d.has_more ? d.next_page : null;
+    if(url) await sleep(120);
+  }
+  const mean = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
+  const mC=mean(byRar.common), mU=mean(byRar.uncommon), mR=mean(byRar.rare), mM=mean(byRar.mythic),
+        mL=mean(byRar.land), mAny=mean(byRar.any), mFoilAny=mean(byRar.anyFoil)||mAny*1.35;
+  const fC=mean(byRar.foilByRar.common)||mC*1.35, fU=mean(byRar.foilByRar.uncommon)||mU*1.35,
+        fR=mean(byRar.foilByRar.rare)||mR*1.35, fM=mean(byRar.foilByRar.mythic)||mM*1.35;
+  const evPlay = 7*mC + 3*mU + (0.875*mR + 0.125*mM) + mL + mAny + mFoilAny;
+  const evCollector = 5*(0.85*fR+0.15*fM) + 3*fU + 7*fC;
+  const evCommander = (0.875*mR+0.125*mM) + 3*mR + 7*mU + 9*mC + 20*mL;
+  const t = {mC,mU,mR,mM,mL,mAny,mFoilAny,fC,fU,fR,fM,evPlay,evCollector,evCommander,cards:byRar.any.length};
+  EVcache[code] = t; return t;
+}
+
+/* ---- wholesale order sheet ---- */
+async function renderOrderSheet(){
+  const body=$("orderBody"); const s=currentSet(); const ub=isUB(s.name);
+  body.innerHTML = `<tr><th>Product</th><th class="num">Trade cost</th><th class="num">Live est. card value</th><th class="num">Order</th></tr>`;
+  const t = await setPriceTable(s.code).catch(()=>null);
+  $("orderNote").innerHTML = t
+    ? `trade = 2026 US MSRP × 0.85 · est. value from <b>${t.cards}</b> live Scryfall prices for ${s.code.toUpperCase()}`
+    : `trade = 2026 US MSRP × 0.85 · loading live set prices…`;
+  body.innerHTML += Object.entries(PRODUCTS).map(([key,p])=>{
+    const cost = Math.round(p.msrp(ub)*TRADE*100)/100;
+    let evLabel = `<span class="note">…</span>`;
+    if(t){
+      let ev;
+      if(key==="playDisplay") ev = t.evPlay*p.packs();
+      else if(key==="collectorDisplay") ev = t.evCollector*p.packs();
+      else if(key==="bundle") ev = 9*t.evPlay + t.fU;
+      else ev = t.evCommander;
+      evLabel = `<span class="${ev>=cost?"evGood":"evBad"}">≈ ${fmt(ev)}</span>`;
+    }
+    const afford = S.cash >= cost;
+    const need = p.kind==="packs" ? p.packs(ub) : 1;
+    const spaceOk = p.kind==="packs" ? sealedUsed()+need <= caps().sealed : unitsUsed()+1 <= caps().units;
+    const spaceNote = spaceOk ? "" :
+      `<span style="color:var(--bad)"> · needs ${need} ${p.kind==="packs"?"sealed":"unit"} slot${need>1?"s":""} (${p.kind==="packs"?caps().sealed-sealedUsed():caps().units-unitsUsed()} free)</span>`;
+    return `<tr>
+      <td>${s.icon_svg_uri?`<img class="seticon" src="${s.icon_svg_uri}" alt="" onerror="this.style.display='none'">`:""}
+        <div><span class="prodName">${p.name}</span>${ub?' <span class="note">(UB premium)</span>':""}
+        <div class="prodContents">${p.contents(ub)} · MSRP ${fmt(p.msrp(ub))}${spaceNote}</div></div></td>
+      <td class="num">${fmt(cost)}</td>
+      <td class="num">${evLabel}</td>
+      <td class="num"><button class="primary" data-order="${key}" ${afford&&spaceOk?"":"disabled"}>Buy</button></td>
+    </tr>`;
+  }).join("");
+  body.querySelectorAll("[data-order]").forEach(b=>b.onclick=()=>buyProduct(b.dataset.order));
+}
+function prodCost(key){
+  const s=currentSet();
+  return Math.round(PRODUCTS[key].msrp(isUB(s.name))*TRADE*100)/100;
+}
+function canBuyProduct(key){
+  const p=PRODUCTS[key]; const s=currentSet(); const ub=isUB(s.name);
+  const cost=Math.round(p.msrp(ub)*TRADE*100)/100;
+  if(p.kind==="packs"){
+    const need=p.packs(ub);
+    if(sealedUsed()+need>caps().sealed) return {ok:false, why:`sealed shelf needs ${need}, ${caps().sealed-sealedUsed()} free`};
+  } else if(unitsUsed()+1>caps().units) return {ok:false, why:`unit shelf full (${caps().units})`};
+  if(S.cash<cost) return {ok:false, why:`need ${fmt(cost)}`};
+  return {ok:true, cost};
+}
+function buyProduct(key){
+  const chk=canBuyProduct(key);
+  if(!chk.ok){ toast(chk.why+"."); return false; }
+  const s=currentSet(); const ub=isUB(s.name); const p=PRODUCTS[key];
+  const cost=chk.cost;
+  S.cash -= cost;
+  blip(360,.08);
+  if(p.kind==="packs"){
+    const need=p.packs(ub);
+    const pool=S.packs[p.packType]; const n=pool.n+need;
+    pool.cost = (pool.n*pool.cost + cost)/n; pool.n = n;
+    toast(`Ordered ${p.name}: +${need} ${p.packType} packs @ avg ${fmt(pool.cost)} cost`);
+  }else{
+    const u=S.units[key]; const n=u.n+1;
+    u.cost=(u.n*u.cost+cost)/n; u.n=n;
+    toast(`Ordered ${p.name} for ${fmt(cost)}`);
+  }
+  save(); renderAll();
+  return true;
+}
+
+/* ---- sealed shelf ---- */
+function sealedValue(){
+  let v=0;
+  for(const k of ["play","collector"]) v += S.packs[k].n*S.packs[k].cost;
+  for(const k of ["bundle","commander"]) v += S.units[k].n*S.units[k].cost;
+  return v;
+}
+function renderShelf(){
+  const el=$("sealedShelf"); const cp=caps();
+  $("sealedCap").textContent=`${sealedUsed()}/${cp.sealed} pack slots · ${unitsUsed()}/${cp.units} unit slots`;
+  const card=(title,sub,n,cost,retailKey,btns)=>`<div class="shelfCard ${n?"":"empty"}">
+    <h3>${title}</h3>
+    <div><span class="qty">${n}</span> <span class="note">${sub}</span></div>
+    <div class="note">avg cost ${fmt(cost)} · retail $<input type="number" step="0.50" min="0" data-retail="${retailKey}" value="${(S.retail[retailKey]||0).toFixed(2)}"></div>
+    <div class="row">${btns}</div></div>`;
+  el.innerHTML =
+    card("Play Boosters","loose packs",S.packs.play.n,S.packs.play.cost,"play",
+      `<button data-act="sellpack" data-t="play" ${S.packs.play.n?"":"disabled"}>Sell pack</button>
+       <button class="primary" data-act="open" data-t="play" ${S.packs.play.n?"":"disabled"}>Open pack</button>`)
+   + card("Collector Boosters","loose packs",S.packs.collector.n,S.packs.collector.cost,"collector",
+      `<button data-act="sellpack" data-t="collector" ${S.packs.collector.n?"":"disabled"}>Sell pack</button>
+       <button class="primary" data-act="open" data-t="collector" ${S.packs.collector.n?"":"disabled"}>Open pack</button>`)
+   + card("Bundles","sealed units",S.units.bundle.n,S.units.bundle.cost,"bundle",
+      `<button data-act="sellunit" data-t="bundle" ${S.units.bundle.n?"":"disabled"}>Sell sealed</button>
+       <button class="primary" data-act="openbundle" ${S.units.bundle.n?"":"disabled"}>Open bundle</button>`)
+   + card("Commander Decks","sealed units",S.units.commander.n,S.units.commander.cost,"commander",
+      `<button data-act="sellunit" data-t="commander" ${S.units.commander.n?"":"disabled"}>Sell sealed</button>
+       <button class="primary" data-act="open" data-t="commander" ${S.units.commander.n?"":"disabled"}>Open deck</button>`);
+  el.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>shelfAction(b.dataset.act,b.dataset.t));
+  el.querySelectorAll("[data-retail]").forEach(inp=>inp.onchange=()=>{
+    S.retail[inp.dataset.retail]=Math.max(0,parseFloat(inp.value)||0); save(); renderStats();
+  });
+}
+function shelfAction(act,t){
+  if(act==="sellpack"){
+    if(!S.packs[t].n) return;
+    S.packs[t].n--; S.cash += S.retail[t]; S.stats.soldPacks++;
+    blip(980,.1,"square",.04); save(); renderAll();
+    toast(`Sold a ${t} pack for ${fmt(S.retail[t])}`);
+  }else if(act==="sellunit"){
+    if(!S.units[t].n) return;
+    S.units[t].n--; S.cash += S.retail[t]; S.stats.soldUnits++;
+    blip(980,.1,"square",.04); save(); renderAll();
+    toast(`Sold a sealed ${t} for ${fmt(S.retail[t])}`);
+  }else if(act==="openbundle"){
+    if(!S.units.bundle.n) return;
+    S.units.bundle.n--;
+    const free=Math.max(0, caps().sealed - sealedUsed());
+    const add=Math.min(9,free), over=9-add;
+    const per=S.units.bundle.cost/9;
+    const pool=S.packs.play; const n=pool.n+add;
+    pool.cost = n? (pool.n*pool.cost + per*add)/n : 0; pool.n=n;
+    let extra="";
+    if(over){ const got=over*S.retail.play; S.cash+=got; S.stats.soldPacks+=over;
+      extra=` · ${over} didn't fit — sold at retail ${fmt(got)}`; }
+    blip(700,.1);
+    toast(`Bundle opened: +${add} Play Boosters to the pack shelf${extra}`);
+    save(); renderAll();
+  }else if(act==="open"){
+    openPack(t);
+  }
+}
+
+/* ---- pack pulling (real cards, correct set + rarity via Scryfall random) ---- */
+async function pullRandom(setCode, rarity, anyOf){
+  const mk = excl => {
+    let q = `set:${setCode}`;
+    if(rarity) q += ` rarity:${rarity}`;
+    if(anyOf) q += ` ${anyOf}`;
+    if(excl) q += ` -f:story`;
+    return `${SF}/cards/random?q=${encodeURIComponent(q)}&unique=cards`;
+  };
+  try{ return await fetchJSON(mk(true), 1); }
+  catch(e){
+    try{ return await fetchJSON(mk(false)); }
+    catch(e2){ window.__lastPullErr = (e2&&e2.message)||String(e2); return null; }
+  }
+}
+async function probeNet(){
+  const el=$("netStatus");
+  try{
+    // NOTE: the API root returns 400 by design — probe a real endpoint
+    await fetchJSON(`${SF}/cards/random?limit=1`, 0);
+    el.innerHTML = `🟢 <span data-probe style="cursor:pointer">Scryfall live</span>`;
+  }catch(e){
+    el.innerHTML = `🔴 <span data-probe style="cursor:pointer">can't reach Scryfall (${(e&&e.message)||"blocked"}) — retry</span>`;
+  }
+  const p=el.querySelector("[data-probe]"); if(p) p.onclick=probeNet;
+}
+function toCard(d, foil){
+  const usd = parseFloat(d.prices&&d.prices.usd), usdf = parseFloat(d.prices&&d.prices.usd_foil);
+  let price;
+  if(foil) price = !isNaN(usdf)?usdf:(isNaN(usd)?0:usd*1.35);
+  else price = isNaN(usd)?0:usd;
+  return { id:d.id, name:d.name, rarity:d.rarity||"common", price,
+    img:(d.image_uris&&(d.image_uris.normal||d.image_uris.small))||null,
+    set:(d.set||"").toUpperCase(), cn:d.collector_number||"", url:d.scryfall_uri||null, foil:!!foil };
+}
+/* real play-booster slot spec (Wizards/Draftsim): 6 commons + 1 premium-common chance,
+   3 uncommons, 1 rare/mythic, 1 land (sometimes upgraded), non-foil wildcard, foil wildcard, token/art */
+function playPackSpec(){
+  const slots=[];
+  for(let i=0;i<7;i++) slots.push({label:"common", rarity:"common"});
+  for(let i=0;i<3;i++) slots.push({label:"uncommon", rarity:"uncommon"});
+  slots.push({label:"rare", rarity: Math.random()<MYTHIC_RATE?"mythic":"rare"});
+  slots.push({label:"land", rarity:"", anyOf:"type:land"});
+  slots.push({label:"wildcard", rarity:""});
+  slots.push({label:"foil wild", rarity:"", foil:true});
+  slots.push({label:"token/art", rarity:"", anyOf:"type:token", token:true});
+  return slots;
+}
+/* collector pack: 15 cards, 12+ traditional foils, 5 rares+; ~1-in-300 "god pack" */
+function collectorPackSpec(){
+  const slots=[];
+  const god = Math.random() < 1/300;
+  for(let i=0;i<7;i++) slots.push({label:"foil common", rarity:"common", foil:true});
+  for(let i=0;i<3;i++) slots.push({label:"foil uncommon", rarity:"uncommon", foil:true});
+  for(let i=0;i<4;i++) slots.push({label:"foil rare", rarity: Math.random()<0.15?"mythic":"rare", foil:true});
+  slots.push({label: god?"GOD PACK":"top rare", rarity: god||Math.random()<0.30?"mythic":"rare", foil:true});
+  return slots;
+}
+/* commander deck: commander + 3 rares + 7 uncommons + 9 rares→commons + 20-land lot */
+function commanderSpec(){
+  const slots=[];
+  slots.push({label:"commander", rarity: Math.random()<0.25?"mythic":"rare"});
+  for(let i=0;i<3;i++) slots.push({label:"rare", rarity:"rare"});
+  for(let i=0;i<7;i++) slots.push({label:"uncommon", rarity:"uncommon"});
+  for(let i=0;i<9;i++) slots.push({label:"common", rarity:"common"});
+  slots.push({label:"land lot ×20", rarity:"", anyOf:"type:land", lot:20});
+  return slots;
+}
+const PACK_LABEL = {play:"Play Booster", collector:"Collector Booster", commander:"Commander Deck"};
+
+let pack=null;
+async function openPack(type){
+  if(freeSinglesSlots()<1){ toast("No free singles shelf space — sell some cards or add capacity first."); return; }
+  if(type==="commander"){ if(!S.units.commander.n) return; S.units.commander.n--; }
+  else { if(!S.packs[type].n) return; S.packs[type].n--; }
+  const costPer = (type==="commander"?S.units.commander.cost:S.packs[type].cost) || 0;
+  S.stats.opened++;
+  const setCode = currentSet().code;
+  const slots = type==="collector"?collectorPackSpec():type==="commander"?commanderSpec():playPackSpec();
+
+  const divs=$("slots"); divs.innerHTML="";
+  pack={items:[], type, costPer};
+  $("packName").textContent = `${PACK_LABEL[type]} from ${setCode.toUpperCase()} — ripping…`;
+  $("packDone").disabled=true; $("packDone").textContent="Tearing…";
+  $("overlay").classList.add("show");
+
+  /* staggered parallel fetch (Scryfall-friendly pacing), ordered flip */
+  const proms = slots.map((sl,i)=> new Promise(res=>setTimeout(async()=>{
+    res(await pullRandom(setCode, sl.rarity, sl.anyOf));
+  }, i*160 + Math.random()*80)));
+
+  function showPulled(el, d, sl){
+    let c = toCard(d, sl.foil);
+    if(sl.lot){ c.price = c.price*sl.lot; c.name = `${sl.lot}× ${c.name}`; }
+    if(sl.token) c.price = 0;
+    if(c.price > (S.stats.best?S.stats.best.price:0)) S.stats.best = {name:c.name, price:c.price, img:c.img, set:c.set};
+    const idx=pack.items.length;
+    pack.items.push({...c, acq:c.price, sell:false, uid:S.uid++});
+    el.classList.remove("pending","r-c","r-u","r-r","r-m"); el.classList.add("r-"+c.rarity[0]);
+    if(sl.foil) el.classList.add("foil");
+    const front=el.querySelector(".front");
+    front.innerHTML=(c.img?`<img src="${c.img}" alt="" onerror="this.style.display='none'">`:`<div style="padding:10px;font-size:12px">${c.name}</div>`)
+      +`<div class="priceTag"><span>${fmt(c.price)}</span><span class="nm">${c.name}</span></div>`;
+    el.querySelector(".mark").textContent="SOLD";
+    el.onclick=()=>{ pack.items[idx].sell=!pack.items[idx].sell;
+      el.classList.toggle("selling",pack.items[idx].sell); blip(pack.items[idx].sell?300:640,.05); updatePackTotal(); };
+    const rareish = c.rarity==="rare"||c.rarity==="mythic";
+    setTimeout(()=>{ el.classList.add("flipped"); blip(c.rarity==="mythic"?880:rareish?740:520,.09); }, 120);
+  }
+  function makeSlot(label){
+    const el=document.createElement("div");
+    el.className="card pending r-c";
+    el.innerHTML=`<div class="inner">
+      <div class="face back"><div class="pk">🎴</div><div class="pkname">${label}</div></div>
+      <div class="face front"></div></div>
+      <div class="mark"></div><div class="slotLabel">${label}</div>`;
+    return el;
+  }
+  const failed=[];
+  for(let i=0;i<slots.length;i++){
+    const sl=slots[i];
+    const el=makeSlot(sl.label);
+    divs.appendChild(el);
+    const d = await proms[i];
+    if(!d){
+      if(sl.token){ /* token/art has no market value — just show a placeholder */
+        el.classList.remove("pending");
+        el.classList.add("flipped");
+        el.querySelector(".front").innerHTML=`<div style="padding:14px;font-size:12px;color:var(--dim)">🎟 Token / Art card<div style="margin-top:6px;font-weight:700;color:var(--ink)">$0.00</div></div>`;
+        continue;
+      }
+      el.remove(); failed.push(sl); continue;
+    }
+    showPulled(el, d, sl);
+  }
+  /* retry pass for network/rate-limit blips */
+  let fixedN=0;
+  for(const sl of failed){
+    const d = await pullRandom(setCode, sl.rarity, sl.anyOf);
+    if(d){ fixedN++; const el=makeSlot(sl.label+" ↻"); divs.appendChild(el); showPulled(el, d, sl); }
+    await sleep(280);
+  }
+  const lostPulls = failed.length - fixedN;
+  const tot=pack.items.reduce((a,c)=>a+c.price,0);
+  $("packName").innerHTML = `${PACK_LABEL[type]} from ${setCode.toUpperCase()} — pull value <b style="color:${tot>=costPer?"var(--good)":"var(--bad)"}">${fmt(tot)}</b> vs ${fmt(costPer)} pack cost`
+    + (lostPulls>0?` · <span style="color:var(--bad)">${lostPulls} pull${lostPulls>1?"s":""} failed</span>`:"");
+  if(!pack.items.length){
+    toast(`Couldn't pull cards from Scryfall${window.__lastPullErr?` (${window.__lastPullErr})`:""} — pack returned to shelf.`, 5000);
+    probeNet();
+    if(type==="commander")S.units.commander.n++;else S.packs[type].n++;
+    S.stats.opened--; save(); $("overlay").classList.remove("show"); renderAll(); return;
+  }
+  S.stats.ripN=(S.stats.ripN||0)+1; S.stats.ripVal=(S.stats.ripVal||0)+tot;
+  $("packDone").disabled=false; $("packDone").textContent="Done — to the shelf";
+  updatePackTotal(); save(); renderStats();
+}
+function markedTotal(){ return pack?pack.items.reduce((a,c)=>a+(c.sell?c.price:0),0):0; }
+function updatePackTotal(){ $("packTotal").innerHTML="marked <b>"+fmt(markedTotal())+"</b> · shelf free "+freeSinglesSlots(); }
+function finishPack(){
+  if(!pack) return;
+  const selling=pack.items.filter(c=>c.sell), keeping=pack.items.filter(c=>!c.sell);
+  const tot=selling.reduce((a,c)=>a+c.price,0);
+  S.cash+=tot;
+  const cp=caps(), used=singlesByLoc();
+  let overflow=0, ovt=0;
+  for(const c of keeping){
+    const loc=assignLoc(c, used, cp);
+    if(loc){ c.loc=loc; c.ts=Date.now(); S.singles.push(c); }
+    else { const got=c.price*0.9; S.cash+=got; overflow++; ovt+=got; }
+  }
+  pack=null; save();
+  $("overlay").classList.remove("show");
+  if(selling.length) blip(980,.12,"square",.04);
+  toast(`Kept ${keeping.length-overflow}, sold ${selling.length} for ${fmt(tot)}`
+    + (overflow?` · ${overflow} overflow quick-sold at 90% (${fmt(ovt)})`:""));
+  renderAll();
+}
+
+/* ---- live price refresh ---- */
+let refreshing=false;
+async function refreshPrices(){
+  if(refreshing) return;
+  if(!S.singles.length){ toast("No singles to price-check."); return; }
+  refreshing=true; const btn=$("refresh"); btn.innerHTML='<span class="spinner"></span> Checking…';
+  const byId={};
+  for(const it of S.singles){ if(!byId[it.id]) byId[it.id]=[]; byId[it.id].push(it); }
+  let movers=0, done=0; const ids=Object.keys(byId);
+  for(const id of ids){
+    try{
+      const d=await fetchJSON(`${SF}/cards/${id}`,1);
+      const usd=parseFloat(d.prices&&d.prices.usd), usdf=parseFloat(d.prices&&d.prices.usd_foil);
+      for(const it of byId[id]){
+        const p = it.foil ? (!isNaN(usdf)?usdf:(isNaN(usd)?0:usd*1.35)) : (isNaN(usd)?0:usd);
+        if(Math.abs(p-it.price)>0.001){ movers++; it.price=p; }
+      }
+    }catch(e){}
+    done++; btn.innerHTML=`<span class="spinner"></span> ${done}/${ids.length}`;
+    await sleep(110);
+  }
+  S.lastCheck=Date.now();
+  /* re-home cards that crossed the bulk threshold */
+  let toast2note="";
+  if(S.upgrades.bulk){
+    const cp=caps(), used=singlesByLoc();
+    let moved=0;
+    for(const it of S.singles){
+      const loc=it.loc||"std";
+      if(loc==="std" && it.price < S.bulkThreshold && used.bulk<cp.bulk){ it.loc="bulk"; used.bulk++; if(used.std>0) used.std--; moved++; }
+      else if(loc==="bulk" && it.price >= S.bulkThreshold && used.std<cp.singles){ it.loc="std"; used.std++; if(used.bulk>0) used.bulk--; moved++; }
+    }
+    if(moved) toast2note = `${moved} card${moved>1?"s":""} re-shelved by bulk threshold`;
+  }
+  save(); refreshing=false;
+  btn.innerHTML="↻ Refresh prices"; renderAll();
+  toast((movers?`${movers} card${movers>1?"s":""} moved in price.`:"Prices unchanged.") + (toast2note?` · ${toast2note}`:""));
+}
+
+/* ---- singles ---- */
+function sellItem(uid){
+  const i=S.singles.findIndex(c=>c.uid===uid); if(i<0) return;
+  const it=S.singles[i]; const got=it.price*(MARKUP[it.loc||"std"]||1);
+  S.cash+=got; S.singles.splice(i,1);
+  blip(980,.1,"square",.04); save(); renderAll();
+  toast(`Sold ${it.name} for ${fmt(got)}${got>it.price+0.004?` (incl. ${it.loc} display bonus)`:""}`);
+}
+function sellAllCommons(){
+  const cs=S.singles.filter(isCommonC);
+  if(!cs.length){ toast("No commons in stock."); return; }
+  const tot=cs.reduce((a,c)=>a+c.price*(MARKUP[c.loc||"std"]||1),0);
+  S.singles=S.singles.filter(c=>!isCommonC(c)); S.cash+=tot;
+  save(); renderAll(); toast(`Bulk-sold ${cs.length} commons for ${fmt(tot)}`);
+}
+function singlesValue(){ return S.singles.reduce((a,c)=>a+c.price,0); }
+function emptyBulk(){
+  const cs=S.singles.filter(c=>(c.loc||"std")==="bulk");
+  if(!cs.length){ toast("Bulk bin is empty."); return; }
+  const tot=cs.reduce((a,c)=>a+c.price,0);
+  S.singles=S.singles.filter(c=>(c.loc||"std")!=="bulk"); S.cash+=tot;
+  blip(980,.12,"square",.04); save(); renderAll();
+  toast(`Emptied bulk bin: ${cs.length} cards for ${fmt(tot)}`);
+}
+
+/* ---- upgrades ---- */
+function upState(k){
+  const u=S.upgrades;
+  if(k==="store") return u.store>=5 ? {max:true,label:`Lv ${u.store} · MAX`}
+    : {cost:STORE_COST[u.store], label:`Lv ${u.store} → ${u.store+1}`};
+  if(k==="sealedRack") return u.sealedRack>=3 ? {max:true,label:`${u.sealedRack}/3 · MAX`}
+    : {cost:SRACK_COST[u.sealedRack], label:`${u.sealedRack}/3`};
+  if(k==="singlesRack") return u.singlesRack>=3 ? {max:true,label:`${u.singlesRack}/3 · MAX`}
+    : {cost:LRACK_COST[u.singlesRack], label:`${u.singlesRack}/3`};
+  return u[k] ? {owned:true,label:"installed"} : {cost:ONE_TIME[k], label:""};
+}
+function renderUpgrades(){
+  const cp=caps();
+  const defs=[
+    {k:"store",      n:"🏪 Store size",             d:`Lease the unit next door: +25% capacity on EVERY shelf. Current multiplier ×${storeMult().toFixed(2)}.`},
+    {k:"sealedRack", n:"📦 Sealed expansion rack",   d:`+${RACK.sealed} sealed-shelf slots per rack (packs & booster boxes).`},
+    {k:"singlesRack",n:"🗂 Singles rack expansion",  d:`+${RACK.singles} standard singles slots per rack.`},
+    {k:"bulk",       n:"🪣 Bulk bin",                d:`${CAP.bulk} slots · auto-fills with any card under your bulk price.`},
+    {k:"glass",      n:"💎 Glass display case",      d:`${CAP.glass} slots for $10+ cards. Presentation sells: +5% on everything in it.`},
+    {k:"vault",      n:"🔒 The Vault",               d:`${CAP.vault} slots for $50+ grails. Collectors pay +10% to not risk them in a binder.`},
+  ];
+  $("upGrid").innerHTML = defs.map(def=>{
+    const st=upState(def.k);
+    const btn = st.max ? `<button disabled>MAX</button>`
+      : st.owned ? `<button disabled>Owned ✓</button>`
+      : `<button class="primary" data-up="${def.k}" ${S.cash>=st.cost?"":"disabled"}>Buy ${fmt(st.cost)}</button>`;
+    const extra = (def.k==="bulk" && st.owned) ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <label class="note">bin cards &lt; $<input type="number" id="bulkTh" step="0.25" min="0" value="${(S.bulkThreshold||1).toFixed(2)}" style="width:74px"></label>
+        <button id="emptyBin">Empty bin (${singlesByLoc().bulk})</button></div>` : "";
+    return `<div class="upCard ${st.owned||st.max?"done":""}">
+      <h3>${def.n} <span class="lvl">${st.label}</span></h3>
+      <div class="d">${def.d}</div>
+      <div>${btn}${extra}</div></div>`;
+  }).join("");
+  $("upGrid").querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>buyUpgrade(b.dataset.up));
+  const th=$("bulkTh");
+  if(th) th.onchange=()=>{ S.bulkThreshold=Math.max(0,parseFloat(th.value)||0); save(); renderAll();
+    toast(`Bulk bin now auto-files cards under ${fmt(S.bulkThreshold)}`); };
+  const eb=$("emptyBin"); if(eb) eb.onclick=emptyBulk;
+  $("upNote").textContent = `sealed ${sealedUsed()}/${cp.sealed} · units ${unitsUsed()}/${cp.units} · store Lv${S.upgrades.store}`;
+}
+function buyUpgrade(k){
+  const st=upState(k); if(st.max||st.owned) return;
+  if(S.cash<st.cost){ toast("Not enough cash."); return; }
+  S.cash-=st.cost;
+  if(k==="store") S.upgrades.store++;
+  else if(k==="sealedRack") S.upgrades.sealedRack++;
+  else if(k==="singlesRack") S.upgrades.singlesRack++;
+  else S.upgrades[k]=true;
+  blip(760,.12,"square",.05); save(); renderAll();
+  const names={store:"Store expanded — every shelf grew 25%",sealedRack:"Sealed rack installed (+20 slots)",
+    singlesRack:"Singles rack installed (+25 slots)",bulk:"Bulk bin delivered 🪣",glass:"Glass case installed 💎",vault:"Vault bolted down 🔒"};
+  toast(names[k]);
+}
+
+/* ---- rendering ---- */
+function renderStats(){
+  const sv=sealedValue(), iv=singlesValue(), nw=S.cash+sv+iv, pl=nw-START_CASH;
+  $("cash").textContent=fmt(S.cash);
+  $("sealedVal").textContent=fmt(sv);
+  $("invVal").textContent=fmt(iv);
+  $("netWorth").textContent=fmt(nw);
+  const plEl=$("pl"); plEl.textContent=(pl<0?"-":"+")+fmt(Math.abs(pl));
+  plEl.className=pl>=0?"pos":"neg";
+  const b=S.stats.best;
+  $("substats").innerHTML = `Packs ripped: <b>${S.stats.opened}</b> · packs sold: <b>${S.stats.soldPacks}</b> · units sold: <b>${S.stats.soldUnits}</b>`
+    + (b?` · best pull: <b>${b.name}</b> (${fmt(b.price)}, ${b.set})`:"");
+  $("priceStamp").textContent = S.lastCheck ? "singles prices checked "+new Date(S.lastCheck).toLocaleString() : "singles priced at pull time";
+}
+const LOC_ICON = {std:"", bulk:"🪣", glass:"💎", vault:"🔒"};
+function cardHTML(c){
+  const d=c.price-c.acq;
+  const pct=c.acq>0.01?(d/c.acq*100):(d>0.01?100:0);
+  const badge=Math.abs(d)<0.005?"":`<span class="delta ${d>0?"up":"down"}">${d>0?"▲":"▼"}${Math.abs(pct).toFixed(0)}%</span>`;
+  const loc=c.loc||"std", mu=MARKUP[loc]||1;
+  return `<div class="card flipped r-${c.rarity[0]} ${c.foil?"foil":""}" title="${c.name} · ${c.set} #${c.cn}${c.foil?" · foil":""} · ${loc}${mu>1?` (+${Math.round((mu-1)*100)}%)`:""} · cost ${fmt(c.acq)}">
+    <div class="inner"><div class="face front">${c.img?`<img loading="lazy" src="${c.img}" alt="" onerror="this.style.display='none'">`:""}
+      <div class="priceTag"><span>${fmt(c.price*mu)} ${badge}</span><span class="nm">${LOC_ICON[loc]}${c.foil?"✨":""}${c.name}</span></div>
+    </div></div>
+    <button class="sellBtn" data-sell="${c.uid}">sell ${fmt(c.price*mu)}</button></div>`;
+}
+function renderSingles(){
+  const grid=$("invGrid"); const cp=caps(), u=singlesByLoc();
+  $("invCount").textContent=`(${S.singles.length} card${S.singles.length===1?"":"s"})`;
+  $("invVal2").textContent=fmt(singlesValue());
+  const parts=[`shelf ${u.std}/${cp.singles}${u.std>=cp.singles?' <span class="capfull">FULL</span>':""}`];
+  if(cp.bulk) parts.push(`🪣 ${u.bulk}/${cp.bulk} under ${fmt(S.bulkThreshold||1)}`);
+  if(cp.glass) parts.push(`💎 ${u.glass}/${cp.glass} +5%`);
+  if(cp.vault) parts.push(`🔒 ${u.vault}/${cp.vault} +10%`);
+  $("singlesCap").innerHTML=parts.join(" · ");
+  if(!S.singles.length){ grid.innerHTML=`<div class="empty">No singles yet — rip a pack or two. 🎴</div>`; return; }
+  const sort=$("sortSel").value;
+  const inv=[...S.singles];
+  if(sort==="val") inv.sort((a,b)=>b.price-a.price);
+  else if(sort==="name") inv.sort((a,b)=>a.name.localeCompare(b.name));
+  else if(sort==="delta") inv.sort((a,b)=>(b.price-b.acq)-(a.price-a.acq));
+  else inv.sort((a,b)=>b.ts-a.ts);
+  grid.innerHTML=inv.map(cardHTML).join("");
+  grid.querySelectorAll("[data-sell]").forEach(b=>b.onclick=e=>{e.stopPropagation();sellItem(+b.dataset.sell);});
+}
+function renderAll(){ renderStats(); renderOverview(); renderUpgrades(); renderShelf(); renderRipConsole(); renderSingles(); renderOrderSheet(); }
+
+/* ---- overview tab ---- */
+function renderOverview(){
+  const cp=caps(), u=singlesByLoc();
+  const sv=sealedValue(), iv=singlesValue(), nw=S.cash+sv+iv, pl=nw-START_CASH;
+  const st=S.stats||{};
+  const bar=(used,cap)=>{ const pct=cap?Math.min(100,used/cap*100):0;
+    return `<div class="bar"><i class="${pct>=100?"warn":""}" style="width:${pct.toFixed(1)}%"></i></div>`; };
+  const capRows=[["Sealed packs",sealedUsed(),cp.sealed],["Boxed units",unitsUsed(),cp.units],["Singles shelf",u.std,cp.singles]];
+  if(cp.bulk) capRows.push(["🪣 Bulk bin",u.bulk,cp.bulk]);
+  if(cp.glass) capRows.push(["💎 Glass case",u.glass,cp.glass]);
+  if(cp.vault) capRows.push(["🔒 Vault",u.vault,cp.vault]);
+  $("ovSummary").innerHTML = `
+  <div class="ovGrid">
+    <div class="ovTile"><label>Cash</label><b>${fmt(S.cash)}</b></div>
+    <div class="ovTile"><label>Sealed stock</label><b>${fmt(sv)}</b>
+      <div class="note">${S.packs.play.n} play · ${S.packs.collector.n} collector<br>${S.units.bundle.n} bundles · ${S.units.commander.n} decks</div></div>
+    <div class="ovTile"><label>Singles (live)</label><b>${fmt(iv)}</b>
+      <div class="note">${S.singles.length} cards${st.best?`<br>best pull: ${st.best.name} ${fmt(st.best.price)}`:""}</div></div>
+    <div class="ovTile"><label>Net worth</label><b>${fmt(nw)}</b>
+      <div class="note" style="color:${pl>=0?"var(--good)":"var(--bad)"}">${(pl<0?"-":"+")+fmt(Math.abs(pl))} vs ${fmt(START_CASH)} start</div></div>
+    <div class="ovTile"><label>Activity</label><b style="font-size:14px">ripped ${st.opened||0} · sold ${st.soldPacks||0} packs / ${st.soldUnits||0} units</b>
+      <div class="note">${st.ripN?`avg pull ${fmt(st.ripVal/st.ripN)} · `:""}customers served <b style="font-size:12px">${st.custServed||0}</b> for ${fmt(st.custSales||0)}${st.hesitations?` · ${st.hesitations} price walkouts`:""}</div></div>
+  </div>
+  <div class="ovGrid" style="grid-template-columns:repeat(auto-fill,minmax(165px,1fr))">
+    ${capRows.map(r=>`<div class="ovTile"><label>${r[0]} — ${r[1]}/${r[2]}</label>${bar(r[1],r[2])}</div>`).join("")}
+  </div>`;
+}
+
+/* ---- rip console tab ---- */
+function renderRipConsole(){
+  const st=S.stats||{};
+  const rows=[
+    {t:"play",      n:S.packs.play.n,      c:S.packs.play.cost,      label:"Play Boosters",      sell:"sellpack"},
+    {t:"collector", n:S.packs.collector.n, c:S.packs.collector.cost, label:"Collector Boosters", sell:"sellpack"},
+    {t:"commander", n:S.units.commander.n, c:S.units.commander.cost, label:"Commander Decks",    sell:"sellunit"},
+  ];
+  const free=freeSinglesSlots();
+  $("ripConsole").innerHTML = `<div id="ripGrid2">` + rows.map(r=>`<div class="shelfCard ${r.n?"":"empty"}">
+      <h3>${r.label}</h3>
+      <div><span class="qty">${r.n}</span> <span class="note">ready to rip · avg cost ${fmt(r.c)}</span></div>
+      <div class="row">
+        <button class="primary ripBtn" data-rip="${r.t}" ${r.n&&free>0?"":"disabled"}
+          title="${r.n? (free>0?"":"singles shelf full — sell cards or add capacity") : "none in stock — order some in the Buying tab"}">🎴 Rip one</button>
+        <button data-ripsell="${r.t}" data-sell="${r.sell}" ${r.n?"":"disabled"}>sell @ ${fmt(S.retail[r.t])}</button>
+      </div></div>`).join("") + `</div>
+    ${rows.every(r=>!r.n)? `<div style="margin-top:12px"><button class="primary" id="goBuying">Nothing in stock — go to Buying →</button></div>`:""}
+    <div class="note" style="margin-top:12px">
+      Ripped: <b>${st.opened||0}</b> · avg pull value <b>${st.ripN?fmt(st.ripVal/st.ripN):"—"}</b>
+      ${st.best?` · best: <b>${st.best.name}</b> (${fmt(st.best.price)}, ${st.best.set})`:""}
+      · free singles slots: <b>${free}</b>
+      ${free===0?` <span class="capfull">— shelf full, overflow will quick-sell at 90%</span>`:""}
+    </div>`;
+  $("ripConsole").querySelectorAll("[data-rip]").forEach(b=>b.onclick=()=>openPack(b.dataset.rip));
+  $("ripConsole").querySelectorAll("[data-ripsell]").forEach(b=>b.onclick=()=>shelfAction(b.dataset.sell,b.dataset.ripsell));
+  const gb=$("goBuying"); if(gb) gb.onclick=()=>showTab("buying");
+}
+
+/* ---- tabs ---- */
+function showTab(name){
+  S.tab=name; save();
+  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));
+  document.querySelectorAll(".tabPage").forEach(p=>p.style.display=(p.dataset.page===name)?"":"none");
+}
+
+/* ---- top-down store (v3.3) ---- */
+const TS=32;
+const MAP=[
+"########################",
+"#......................#",
+"#.AA.BB.CC.DD..........#",
+"#......................#",
+"#..1...2...3....4......#",
+"#......................#",
+"#......................#",
+"#..5..........6........#",
+"#......................#",
+"#.rr.........R...pp....#",
+"#......................#",
+"#......................#",
+"##########....##########",
+];
+const SOLIDCH="#ABCD123456rRp";
+const PRODUCT_META={
+  playpack:{label:"Play packs",      color:"#3a6ea5", icon:"🎴", fair:ub=>6.99},
+  colpack: {label:"Collector packs", color:"#8a5fb0", icon:"✨", fair:ub=>ub?37.99:26.99},
+  bundle:  {label:"Bundles",         color:"#4f8a4f", icon:"📦", fair:ub=>ub?99.99:69.99},
+  deck:    {label:"Commander decks", color:"#a5793a", icon:"👑", fair:()=>74.99},
+  singles: {label:"Singles (market)",color:"#c2578f", icon:"🃏", fair:()=>0},
+};
+const SHELVES=[{c:3,r:4},{c:7,r:4},{c:11,r:4},{c:16,r:4},{c:3,r:7},{c:14,r:7}];
+const PALLETS=[{c:2,key:"playDisplay"},{c:5,key:"collectorDisplay"},{c:8,key:"bundle"},{c:11,key:"commander"}];
+const SHELF_DEFAULTS=[{p:"playpack",price:6.99},{p:"colpack",price:26.99},{p:"singles",price:0},
+                      {p:"bundle",price:69.99},{p:"deck",price:74.99},{p:null,price:0}];
+function defaultRetail(t){ const ub=isUB(currentSet().name);
+  return t==="playpack"?6.99:t==="colpack"?(ub?37.99:26.99):t==="bundle"?(ub?99.99:69.99):t==="deck"?74.99:0; }
+function shelfStock(t){ return t==="playpack"?S.packs.play.n:t==="colpack"?S.packs.collector.n:
+  t==="bundle"?S.units.bundle.n:t==="deck"?S.units.commander.n:S.singles.length; }
+function shelfStockTotal(){ return sealedUsed()+unitsUsed()+S.singles.length; }
+const ST={ player:{x:11.5,y:11.2}, keys:{}, target:null, customers:[], floats:[], spawnIn:5, simT:0, t:0 };
+function tileAt(x,y){ if(y<0||y>=MAP.length) return "#"; const r=MAP[Math.floor(y)]; if(!r||x<0||x>=r.length) return "#"; return r[Math.floor(x)]; }
+function solidAt(x,y){ return SOLIDCH.includes(tileAt(x,y)); }
+function moveEnt(e,dx,dy,step){
+  const r=0.3;
+  const nx=e.x+dx*step;
+  if(!solidAt(nx+Math.sign(dx)*r,e.y-r)&&!solidAt(nx+Math.sign(dx)*r,e.y)&&!solidAt(nx+Math.sign(dx)*r,e.y+r)) e.x=nx;
+  const ny=e.y+dy*step;
+  if(!solidAt(e.x-r,ny+Math.sign(dy)*r)&&!solidAt(e.x,ny+Math.sign(dy)*r)&&!solidAt(e.x+r,ny+Math.sign(dy)*r)) e.y=ny;
+}
+function playerStep(dt){
+  let dx=0,dy=0;
+  if(ST.keys.up)dy-=1; if(ST.keys.down)dy+=1; if(ST.keys.left)dx-=1; if(ST.keys.right)dx+=1;
+  if(!dx&&!dy&&ST.target){
+    const tx=ST.target.x-ST.player.x, ty=ST.target.y-ST.player.y, d=Math.hypot(tx,ty);
+    if(d<0.15) ST.target=null; else {dx=tx/d;dy=ty/d;}
+  }
+  if(dx||dy){ const m=Math.hypot(dx,dy)||1; moveEnt(ST.player,dx/m,dy/m,5.2*dt); }
+}
+/* ---- customers: enter, pick a shelf by want + value sense, browse, buy AT the shelf, leave ---- */
+function spawnCustomer(){
+  const collector=Math.random()<0.22,lvl=S.upgrades.store;
+  const wallet=collector?60+Math.random()*140+50*(lvl-1):8+Math.random()*32+12*(lvl-1);
+  const crave=["playpack","colpack","bundle","deck","singles"][Math.floor(Math.random()*5)];
+  ST.customers.push({x:11.5,y:12.4,phase:"in",wallet:Math.round(wallet),collector,
+    tol:0.10+Math.random()*0.25,crave,hue:Math.floor(Math.random()*360),t:0,pick:null,dest:{x:11.5,y:10.6}});
+}
+function okVal(c,t,price,fair){ const tol=c.tol*(c.crave===t?3:1);
+  return price<=c.wallet+0.001 && (fair<=0 || price<=fair*(1+tol)); }
+function pickShelf(c){
+  const opts=[]; const ub=isUB(currentSet().name);
+  S.shelves.forEach((sh,i)=>{
+    if(!sh.p) return;
+    if(sh.p==="singles"){
+      const aff=S.singles.filter(x=>x.price*(MARKUP[x.loc||"std"]||1)<=c.wallet+0.001);
+      if(aff.length) opts.push({i,sh,t:"singles",w:(c.collector?6:2)*(c.crave==="singles"?2.5:1)});
+    }else{
+      if(shelfStock(sh.p)>0 && okVal(c,sh.p,sh.price,PRODUCT_META[sh.p].fair(ub)))
+        opts.push({i,sh,t:sh.p,w:(c.crave===sh.p?9:3)*(sh.p==="colpack"&&c.collector?2:1)});
+    }
+  });
+  if(!opts.length) return null;
+  let r=Math.random()*opts.reduce((a,o)=>a+o.w,0);
+  for(const o of opts){ r-=o.w; if(r<=0) return o; }
+  return opts[0];
+}
+function saleAtShelf(c){
+  const sh=S.shelves[c.pick.i]; if(!sh||!sh.p) return null;
+  if(sh.p==="singles"){
+    const aff=S.singles.map(x=>({x,p:x.price*(MARKUP[x.loc||"std"]||1)}).filter(z=>z.p<=c.wallet+0.001));
+    if(!aff.length) return null;
+    const z=c.collector?aff.reduce((a,b)=>b.p>a.p?b:a):aff[Math.floor(Math.random()*aff.length)];
+    S.singles.splice(S.singles.findIndex(s=>s.uid===z.x.uid),1);
+    return z.p;
+  }
+  if(shelfStock(sh.p)<=0) return null;
+  if(sh.p==="playpack"){S.packs.play.n--;S.stats.soldPacks++;}
+  else if(sh.p==="colpack"){S.packs.collector.n--;S.stats.soldPacks++;}
+  else if(sh.p==="bundle"){S.units.bundle.n--;S.stats.soldUnits++;}
+  else if(sh.p==="deck"){S.units.commander.n--;S.stats.soldUnits++;}
+  return sh.price;
+}
+function reached(c){ return Math.hypot(c.dest.x-c.x,c.dest.y-c.y)<0.25; }
+function moveToward(c,step){ const dx=c.dest.x-c.x,dy=c.dest.y-c.y,d=Math.hypot(dx,dy); if(d>0.05) moveEnt(c,dx/d,dy/d,step); }
+function custTick(dt){
+  ST.t+=dt;
+  if(document.getElementById("overlay").classList.contains("show")) return;
+  ST.spawnIn-=dt;
+  if(ST.spawnIn<=0){ if(ST.customers.length<2+S.upgrades.store) spawnCustomer(); ST.spawnIn=9+Math.random()*8; }
+  for(const c of [...ST.customers]){
+    if(c.phase==="in"){
+      if(reached(c)){
+        const pick=pickShelf(c);
+        if(pick){ c.pick=pick; const s=SHELVES[pick.i]; c.dest={x:s.c+0.5,y:s.r+1.85}; c.phase="walkShelf"; }
+        else{
+          if(shelfStockTotal()>0){ S.stats.hesitations=(S.stats.hesitations||0)+1;
+            ST.floats.push({x:c.x,y:c.y-0.7,txt:"😖 too pricey",t:0}); save(); }
+          c.phase="out"; c.dest={x:11.5,y:12.6};
+        }
+      }
+    }else if(c.phase==="walkShelf"){
+      if(reached(c)){ c.phase="browse"; c.t=1.5+Math.random()*2.5; }
+    }else if(c.phase==="browse"){
+      c.t-=dt;
+      if(c.t<=0){
+        const price=saleAtShelf(c);
+        if(price!=null){
+          S.cash+=price; S.stats.custServed=(S.stats.custServed||0)+1; S.stats.custSales=(S.stats.custSales||0)+price;
+          ST.floats.push({x:c.x,y:c.y-0.9,txt:"+"+fmt(price),t:0}); blip(1040,.06,"square",.03); save(); renderAll();
+        }
+        c.phase="out"; c.dest={x:11.5,y:12.6};
+      }
+    }else if(c.phase==="out"){
+      if(reached(c)) ST.customers.splice(ST.customers.indexOf(c),1);
+    }
+    if(c.phase!=="browse") moveToward(c,2.6*dt);
+  }
+  for(const f of [...ST.floats]){ f.t+=dt; f.y-=0.55*dt; if(f.t>1.8) ST.floats.splice(ST.floats.indexOf(f),1); }
+}
+/* ---- shelf popup: tap a shelf to assign product + price ---- */
+let popShelf=0;
+function openShelfPop(i){
+  popShelf=i; const sh=S.shelves[i];
+  $("spTitle").textContent="Display shelf "+(i+1);
+  const sel=$("spProd");
+  sel.innerHTML=`<option value="">— empty —</option>`+Object.entries(PRODUCT_META)
+    .map(([k,m])=>`<option value="${k}">${m.label} — ${shelfStock(k)} in stock</option>`).join("");
+  sel.value=sh.p||"";
+  syncPop(); $("shelfPop").classList.add("show");
+}
+function syncPop(){
+  const sh=S.shelves[popShelf];
+  const noPrice=!sh.p||sh.p==="singles";
+  $("spPriceRow").style.display=noPrice?"none":"";
+  if(!noPrice) $("spPrice").value=(sh.price||0).toFixed(2);
+  const fair=sh.p?PRODUCT_META[sh.p].fair(isUB(currentSet().name)):0;
+  $("spInfo").innerHTML=!sh.p?"Pick what this shelf sells — customers will browse it."
+    :sh.p==="singles"?`${shelfStock("singles")} singles at live market value (+ display bonuses).`
+    :`In stock <b>${shelfStock(sh.p)}</b> · market retail ≈ <b>${fmt(fair)}</b> · shoppers pay up to ~+10–35% over market; cravings pay more.`;
+}
+/* ---- taps on the canvas ---- */
+function storeTap(x,y){
+  for(let i=0;i<SHELVES.length;i++){ const s=SHELVES[i];
+    if(Math.abs(x-(s.c+0.5))<0.9&&Math.abs(y-(s.r+0.5))<0.9){ openShelfPop(i); return; } }
+  for(const p of PALLETS){
+    if(Math.abs(x-(p.c+1))<1.1&&Math.abs(y-2.5)<0.9){
+      const chk=canBuyProduct(p.key);
+      if(chk.ok){ if(buyProduct(p.key)) ST.floats.push({x:p.c+1,y:1.8,txt:"-"+fmt(chk.cost),t:0}); }
+      else toast(chk.why+".");
+      return; } }
+  if(Math.abs(x-3)<1.3&&Math.abs(y-9.5)<0.9){
+    const t=S.packs.collector.n?"collector":S.packs.play.n?"play":S.units.commander.n?"commander":null;
+    if(t) openPack(t); else toast("Nothing to rip — tap a crate to order stock.");
+    return; }
+  if(!solidAt(x,y)) ST.target={x,y};
+}
+/* ---- drawing ---- */
+let sctx=null;
+function rr(g,x,y,w,h,r){ g.beginPath(); if(g.roundRect) g.roundRect(x,y,w,h,r); else g.rect(x,y,w,h); }
+function shade(hex){ const n=parseInt(hex.slice(1),16),r=(n>>16)&255,gg=(n>>8)&255,b=n&255;
+  return `rgb(${r*0.6|0},${gg*0.6|0},${b*0.6|0})`; }
+function drawFixture(g,cx,cy,icon,color,label){
+  const px=cx*TS-TS/2,py=cy*TS-TS/2;
+  g.fillStyle="rgba(0,0,0,.3)"; g.beginPath(); g.ellipse(px+TS/2,py+TS*0.95,TS*0.55,5,0,0,7); g.fill();
+  const gr=g.createLinearGradient(px,py,px,py+TS);
+  gr.addColorStop(0,color); gr.addColorStop(1,shade(color));
+  g.fillStyle=gr; rr(g,px+2,py+2,TS-4,TS-4,7); g.fill();
+  g.font="14px system-ui"; g.fillText(icon,px+TS/2,py+TS*0.45);
+  if(label){ g.fillStyle="#8b9bb0"; g.font="9px system-ui"; g.fillText(label,px+TS/2,py+TS+9); }
+}
+function drawStore(){
+  if(S.tab!=="store") return;
+  const cv=$("storeCanvas"); if(!sctx) sctx=cv.getContext("2d");
+  const g=sctx; g.clearRect(0,0,cv.width,cv.height);
+  for(let y=0;y<MAP.length;y++)for(let x=0;x<MAP[y].length;x++){
+    const ch=MAP[y][x],px=x*TS,py=y*TS;
+    if(ch==="#"){
+      const gr=g.createLinearGradient(px,py,px,py+TS);
+      gr.addColorStop(0,"#22334a"); gr.addColorStop(1,"#0a111c");
+      g.fillStyle=gr; g.fillRect(px,py,TS,TS);
+      g.fillStyle="#1c2b3f"; g.fillRect(px,py,TS,3);
+    }else{
+      g.fillStyle=((x+y)%2)?"#182634":"#203347"; g.fillRect(px,py,TS,TS);
+      g.strokeStyle="rgba(0,0,0,.14)"; g.lineWidth=1; g.strokeRect(px+.5,py+.5,TS-1,TS-1);
+    }
+  }
+  for(const wx of [4,10,16]){
+    const gr=g.createLinearGradient(0,TS*0.15,0,TS*0.85);
+    gr.addColorStop(0,"#bfe4ff"); gr.addColorStop(1,"#4a7fb0");
+    g.fillStyle=gr; rr(g,wx*TS,TS*0.18,TS*3,TS*0.64,6); g.fill();
+    g.strokeStyle="#2a3f58"; g.lineWidth=3; rr(g,wx*TS,TS*0.18,TS*3,TS*0.64,6); g.stroke();
+    g.fillStyle="rgba(255,255,255,.25)"; g.fillRect(wx*TS+TS,TS*0.18,3,TS*0.64);
+    g.fillStyle="#2a3f58"; g.fillRect(wx*TS-3,TS*0.82,TS*3+6,4);
+  }
+  for(const L of [[6,6],[12,5],[18,8],[8,10]]){
+    const rg=g.createRadialGradient(L[0]*TS,L[1]*TS,10,L[0]*TS,L[1]*TS,110);
+    rg.addColorStop(0,"rgba(255,225,150,.15)"); rg.addColorStop(1,"rgba(255,225,150,0)");
+    g.fillStyle=rg; g.fillRect(L[0]*TS-110,L[1]*TS-110,220,220);
+  }
+  g.fillStyle="#5e2f3a"; rr(g,9.6*TS,10.9*TS,3.8*TS,1.15*TS,8); g.fill();
+  g.strokeStyle="#7c4353"; g.lineWidth=2; rr(g,9.8*TS,11.02*TS,3.4*TS,0.9*TS,6); g.stroke();
+  g.textAlign="center"; g.textBaseline="middle";
+  for(const p of PALLETS){
+    const px=p.c*TS,py=2*TS;
+    g.fillStyle="rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(px+TS,py+TS*1.05,TS*0.95,7,0,0,7); g.fill();
+    g.fillStyle="#7a5a34"; rr(g,px+3,py-6,TS*2-6,TS+4,6); g.fill();
+    g.fillStyle="#8f6b3f"; rr(g,px+7,py-2,TS*2-14,TS-4,5); g.fill();
+    g.strokeStyle="#5c431f"; g.lineWidth=3;
+    g.beginPath(); g.moveTo(px+10,py+4); g.lineTo(px+TS*2-10,py+TS-10);
+    g.moveTo(px+TS*2-10,py+4); g.lineTo(px+10,py+TS-10); g.stroke();
+    g.fillStyle="#cbd6e2"; g.font="10px system-ui"; g.fillText(fmt(prodCost(p.key)), px+TS, py+TS+10);
+    g.fillStyle="#9fb3cc"; g.font="9px system-ui"; g.fillText("tap=order", px+TS, py-12);
+  }
+  S.shelves.forEach((sh,i)=>{
+    const s=SHELVES[i],px=s.c*TS,py=s.r*TS;
+    const m=sh.p?PRODUCT_META[sh.p]:null;
+    const n=sh.p?shelfStock(sh.p):0;
+    g.save(); if(m&&n===0) g.globalAlpha=0.55;
+    g.fillStyle="rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(px+TS/2,py+TS*0.95,TS*0.6,6,0,0,7); g.fill();
+    if(m){
+      g.fillStyle="#1d2836"; rr(g,px+2,py-8,TS-4,TS+6,6); g.fill();
+      const gr=g.createLinearGradient(px,py-8,px,py+TS);
+      gr.addColorStop(0,m.color); gr.addColorStop(1,shade(m.color));
+      g.fillStyle=gr; rr(g,px+5,py-5,TS-10,TS-2,5); g.fill();
+      g.font="15px system-ui"; g.fillText(m.icon,px+TS/2,py+TS*0.6);
+      g.fillStyle="#ffe9a8"; g.font="bold 9px system-ui";
+      g.fillText(sh.p==="singles"?"market":fmt(sh.price), px+TS/2, py+3);
+      const bgr=g.createRadialGradient(px+TS-3,py-7,1,px+TS-3,py-7,9);
+      bgr.addColorStop(0,n>0?"#22344a":"#7c2a31"); bgr.addColorStop(1,"#0d1117");
+      g.fillStyle=bgr; g.beginPath(); g.arc(px+TS-3,py-7,9,0,7); g.fill();
+      g.strokeStyle=m.color; g.lineWidth=1.5; g.stroke();
+      g.fillStyle=n>0?"#e8eef5":"#ff9d95"; g.font="bold 9px system-ui"; g.fillText(String(n),px+TS-3,py-7);
+    }else{
+      g.setLineDash([5,4]); g.strokeStyle="#4a5b70"; g.lineWidth=2;
+      rr(g,px+4,py-4,TS-8,TS+2,6); g.stroke(); g.setLineDash([]);
+      g.fillStyle="#4a5b70"; g.font="bold 16px system-ui"; g.fillText("＋",px+TS/2,py+TS*0.4);
+    }
+    g.restore();
+  });
+  drawFixture(g,3,9.5,"🎴","#8a4f4f","rip");
+  drawFixture(g,13.5,9.5,"💰","#b08a2e","till");
+  drawFixture(g,18,9.5,"🪴","#3f7a4f","");
+  g.fillStyle="#12202f"; g.fillRect(10*TS,12*TS,4*TS,TS);
+  g.strokeStyle="#3fb950"; g.lineWidth=2; g.strokeRect(10*TS+4,12*TS+4,4*TS-8,TS-8);
+  g.fillStyle="#3fb950"; g.font="10px system-ui"; g.fillText("🚪 IN / OUT",12*TS,12.5*TS);
+  for(const c of ST.customers){
+    const bob=(c.phase==="in"||c.phase==="walkShelf"||c.phase==="out")?Math.sin(ST.t*9+c.hue)*1.4:0;
+    g.fillStyle="rgba(0,0,0,.3)"; g.beginPath(); g.ellipse(c.x*TS,c.y*TS+9,8,3.5,0,0,7); g.fill();
+    g.fillStyle=`hsl(${c.hue} 62% 60%)`;
+    g.beginPath(); g.arc(c.x*TS,c.y*TS+bob,9,0,7); g.fill();
+    g.fillStyle="#0b1220";
+    g.beginPath(); g.arc(c.x*TS-3,c.y*TS-2+bob,1.4,0,7); g.arc(c.x*TS+3,c.y*TS-2+bob,1.4,0,7); g.fill();
+    g.fillStyle=c.collector?"#ffd76a":"#cbd6e2"; g.font="10px system-ui";
+    g.fillText((c.collector?"🧢 ":"")+"$"+c.wallet, c.x*TS, c.y*TS-16+bob);
+    if(c.phase==="browse"){ g.fillStyle="#8b9bb0"; g.fillText("…", c.x*TS+16, c.y*TS-8); }
+  }
+  const p=ST.player;
+  g.fillStyle="rgba(0,0,0,.3)"; g.beginPath(); g.ellipse(p.x*TS,p.y*TS+10,9,4,0,0,7); g.fill();
+  g.fillStyle="#f0b429"; g.beginPath(); g.arc(p.x*TS,p.y*TS,10,0,7); g.fill();
+  g.strokeStyle="#231a02"; g.lineWidth=2.5; g.stroke();
+  g.fillStyle="#231a02";
+  g.beginPath(); g.arc(p.x*TS-3,p.y*TS-2,1.6,0,7); g.arc(p.x*TS+3,p.y*TS-2,1.6,0,7); g.fill();
+  g.font="bold 9px system-ui"; g.fillText("you", p.x*TS, p.y*TS+3);
+  for(const f of ST.floats){
+    g.globalAlpha=Math.max(0,1-f.t/1.8);
+    g.fillStyle=f.txt.startsWith("+")?"#7dff9b":f.txt.startsWith("-")?"#ff9d95":"#ffd76a";
+    g.font="bold 13px system-ui"; g.fillText(f.txt, f.x*TS, f.y*TS);
+    g.globalAlpha=1;
+  }
+  const live=$("storeLive");
+  if(live) live.textContent=`in store: ${ST.customers.length} · served: ${S.stats.custServed||0} for ${fmt(S.stats.custSales||0)}`;
+}
+function initStore(){
+  const km={ArrowUp:"up",w:"up",W:"up",ArrowDown:"down",s:"down",S:"down",ArrowLeft:"left",a:"left",A:"left",ArrowRight:"right",d:"right",D:"right"};
+  window.addEventListener("keydown",e=>{
+    if(e.target&&(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")) return;
+    const k=km[e.key];
+    if(k){ ST.keys[k]=true; ST.target=null; if(S.tab==="store") e.preventDefault(); }
+  });
+  window.addEventListener("keyup",e=>{ const k=km[e.key]; if(k) ST.keys[k]=false; });
+  const cv=$("storeCanvas");
+  cv.addEventListener("pointerdown",e=>{
+    const r=cv.getBoundingClientRect();
+    storeTap((e.clientX-r.left)/r.width*24,(e.clientY-r.top)/r.height*13);
+  });
+  document.querySelectorAll("#touchCtl [data-dir]").forEach(b=>{
+    const on=e=>{e.preventDefault(); ST.keys[b.dataset.dir]=true; ST.target=null;};
+    const off=e=>{e.preventDefault(); ST.keys[b.dataset.dir]=false;};
+    b.addEventListener("pointerdown",on); b.addEventListener("pointerup",off);
+    b.addEventListener("pointerleave",off); b.addEventListener("pointercancel",off);
+  });
+  $("spDone").onclick=()=>$("shelfPop").classList.remove("show");
+  $("shelfPop").addEventListener("click",e=>{ if(e.target.id==="shelfPop") $("shelfPop").classList.remove("show"); });
+  $("spProd").onchange=()=>{ const sh=S.shelves[popShelf]; const v=$("spProd").value;
+    sh.p=v||null; if(v&&v!=="singles"&&!(sh.price>0)) sh.price=defaultRetail(v); syncPop(); save(); };
+  $("spPrice").onchange=()=>{ const sh=S.shelves[popShelf];
+    sh.price=Math.max(0,parseFloat($("spPrice").value)||0); syncPop(); save(); };
+  ST.simT=performance.now();
+  setInterval(()=>{
+    const now=performance.now(); const dt=Math.min(1,(now-ST.simT)/1000)||0; ST.simT=now;
+    playerStep(dt); custTick(dt);
+  },50);
+  (function loop(){ drawStore(); requestAnimationFrame(loop); })();
+}
+
+/* ---- wiring ---- */
+$("setSel").addEventListener("change", ()=>{ renderOrderSheet(); });
+$("refresh").onclick=refreshPrices;
+$("sellCommons").onclick=sellAllCommons;
+$("sortSel").onchange=renderSingles;
+$("markAll").onclick=()=>{ if(!pack)return; pack.items.forEach(c=>c.sell=true);
+  document.querySelectorAll("#slots .card").forEach(el=>el.classList.add("selling")); updatePackTotal(); };
+$("unmarkAll").onclick=()=>{ if(!pack)return; pack.items.forEach(c=>c.sell=false);
+  document.querySelectorAll("#slots .card").forEach(el=>el.classList.remove("selling")); updatePackTotal(); };
+$("packDone").onclick=finishPack;
+$("resetBtn").onclick=()=>{ if(!confirm("Close this shop and start fresh with $1,000?")) return;
+  S=freshState(); save(); renderAll(); showTab("overview"); };
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+
+(async function init(){
+  probeNet();
+  if(!S.shelves||S.shelves.length!==6) S.shelves=SHELF_DEFAULTS.map(s=>({...s}));
+  await loadSets();
+  renderAll();
+  initStore();
+  showTab(S.tab||"store");
+  probeNet();
+})();
+</script>
+</body>
+</html>
