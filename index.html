@@ -179,7 +179,7 @@
 <body>
 
 <header>
-  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v3.5</span></div>
+  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v3.6</span></div>
   <div class="stats">
     <div class="stat"><label>Cash</label><b id="cash">$0.00</b></div>
     <div class="stat"><label>Sealed stock</label><b id="sealedVal">$0.00</b></div>
@@ -191,7 +191,7 @@
 
 <section class="controls">
   <label class="note">Stocking set:&nbsp;<select id="setSel"></select></label>
-  <button id="refresh" title="Re-fetch live Scryfall USD prices for your singles">↻ Refresh prices</button>
+  <button id="refresh" title="Re-fetch live Scryfall USD prices for your singles (also runs automatically once a day)">↻ Refresh prices</button>
   <span class="note" id="priceStamp"></span>
   <span class="note" id="imgNote"></span>
   <span class="note" style="margin-left:auto" id="netStatus">checking Scryfall…</span>
@@ -360,10 +360,13 @@ function freshState(){
              {p:"bundle",price:69.99},{p:"deck",price:74.99},{p:null,price:0}],
     stats:{opened:0,soldPacks:0,soldUnits:0,ripN:0,ripVal:0,custServed:0,custSales:0,best:null},
     tab:"store",
+    priceCache:{sets:{}}, setsCache:null,
     lastCheck:null, uid:1};
 }
 let S = load() || freshState();
 if(S.bulkThreshold==null) S.bulkThreshold=1.00;   // migrate older v3 saves
+if(!S.priceCache) S.priceCache={sets:{}};
+if(S.setsCache===undefined) S.setsCache=null;
 if(!S.tab) S.tab="overview";
 if(S.stats){ S.stats.ripN=S.stats.ripN||0; S.stats.ripVal=S.stats.ripVal||0; }
 function load(){ try{ const v=JSON.parse(localStorage.getItem("deckdollar_v3"));
@@ -460,7 +463,8 @@ async function warmImages(setCode, urls){
   pump();
 }
 
-/* ---- sets ---- */
+/* ---- sets (daily-cached, fallback to last-known-good) ---- */
+const DAY = 864e5;
 const FALLBACK_SETS = [
   {code:"fra",name:"Reality Fracture"},{code:"trk",name:"Star Trek"},{code:"hob",name:"The Hobbit"},
   {code:"msh",name:"Marvel Super Heroes"},{code:"sos",name:"Secrets of Strixhaven"},{code:"tmt",name:"TMNT"},
@@ -468,29 +472,46 @@ const FALLBACK_SETS = [
   {code:"eoe",name:"Edge of Eternities"},{code:"fin",name:"Final Fantasy"},{code:"tdm",name:"Tarkir: Dragonstorm"}
 ];
 let SETS = [];
-async function loadSets(){
+function fillSetSel(){
+  const cur=$("setSel").value;
+  $("setSel").innerHTML = SETS.map(s=>`<option value="${s.code}">${s.name}${isUB(s.name)?" ✦UB":""} (${s.code.toUpperCase()})</option>`).join("");
+  if(cur && SETS.some(s=>s.code===cur)) $("setSel").value=cur;
+}
+async function refreshSets(first){
   try{
     const d = await fetchJSON(`${SF}/sets`);
     const today = new Date().toISOString().slice(0,10);
-    SETS = d.data
+    const sets = d.data
       .filter(s => ["expansion","core"].includes(s.set_type))
       .filter(s => s.released_at && s.released_at <= today)
       .filter(s => (s.card_count||0) >= 150)
       .sort((a,b) => b.released_at.localeCompare(a.released_at))
       .slice(0, 14);
-    if(!SETS.length) throw new Error("no sets");
+    if(!sets.length) throw new Error("no sets");
+    SETS = sets;
+    S.setsCache = {t:Date.now(), data:sets}; save();
   }catch(e){
-    SETS = FALLBACK_SETS.map(s=>({...s, icon_svg_uri:null}));
-    toast("Couldn't load live set list — using cached sets.");
+    if(first){
+      SETS = FALLBACK_SETS.map(s=>({...s, icon_svg_uri:null}));
+      toast("Couldn't load live set list — using cached sets.");
+    }   // else: keep whatever SETS we already had (last-known-good)
   }
-  $("setSel").innerHTML = SETS.map(s=>`<option value="${s.code}">${s.name}${isUB(s.name)?" ✦UB":""} (${s.code.toUpperCase()})</option>`).join("");
+  fillSetSel();
+}
+async function loadSets(){
+  const sc=S.setsCache;
+  if(sc && sc.data && sc.data.length){
+    SETS = sc.data; fillSetSel();
+    if(Date.now()-(sc.t||0) > DAY) refreshSets();   // stale: refresh in background
+    return;
+  }
+  await refreshSets(true);
 }
 function currentSet(){ return SETS.find(s=>s.code===$("setSel").value) || SETS[0] || {code:"fra",name:"Reality Fracture"}; }
 
-/* ---- live set price table (real Scryfall prices for every card in the set) ---- */
+/* ---- live set price table (persisted daily; stale-while-revalidate, fallback to cache) ---- */
 const EVcache = {};
-async function setPriceTable(code){
-  if(EVcache[code]) return EVcache[code];
+async function fetchSetTable(code){
   const byRar = {common:[],uncommon:[],rare:[],mythic:[],land:[],any:[],anyFoil:[],foilByRar:{common:[],uncommon:[],rare:[],mythic:[]}};
   const imgs = [];
   let url = `${SF}/cards/search?q=set%3A${code}&unique=cards&per_page=100`;
@@ -521,14 +542,35 @@ async function setPriceTable(code){
   const t = {mC,mU,mR,mM,mL,mAny,mFoilAny,fC,fU,fR,fM,evPlay,evCollector,evCommander,cards:byRar.any.length,imgs};
   EVcache[code] = t; return t;
 }
+async function setPriceTable(code){
+  if(EVcache[code]) return EVcache[code];
+  if(!S.priceCache) S.priceCache = {sets:{}};
+  const pc = S.priceCache.sets[code];
+  if(pc && pc.v){
+    EVcache[code] = pc.v;                                  // serve cache immediately
+    if(Date.now()-(pc.t||0) > DAY){                        // stale -> refresh in background
+      fetchSetTable(code).then(nt=>{
+        EVcache[code]=nt; S.priceCache.sets[code]={t:Date.now(),v:nt}; save();
+        if(S.tab==="buying") renderOrderSheet();
+      }).catch(()=>{});                                    // fallback: keep serving cache
+    }
+    return pc.v;
+  }
+  const t = await fetchSetTable(code);
+  S.priceCache.sets[code]={t:Date.now(),v:t}; save();
+  return t;
+}
 
 /* ---- wholesale order sheet ---- */
 async function renderOrderSheet(){
   const body=$("orderBody"); const s=currentSet(); const ub=isUB(s.name);
   body.innerHTML = `<tr><th>Product</th><th class="num">Trade cost</th><th class="num">Live est. card value</th><th class="num">Order</th></tr>`;
   const t = await setPriceTable(s.code).catch(()=>null);
+  const pc=S.priceCache && S.priceCache.sets[s.code];
+  const age=pc&&pc.t? Date.now()-pc.t : null;
   $("orderNote").innerHTML = t
-    ? `trade = 2026 US MSRP × 0.85 · est. value from <b>${t.cards}</b> live Scryfall prices for ${s.code.toUpperCase()}`
+    ? `trade = 2026 US MSRP × 0.85 · est. value from <b>${t.cards}</b> Scryfall prices for ${s.code.toUpperCase()}`
+      + (age!=null?` · <span style="color:${age<36e5?"var(--good)":"var(--dim)"}">${age<36e5?"live prices":`cached ${Math.round(age/36e5)}h`}</span>`:"")
     : `trade = 2026 US MSRP × 0.85 · loading live set prices…`;
   if(t && t.imgs) warmImages(s.code, t.imgs);   // download once, keep forever
   body.innerHTML += Object.entries(PRODUCTS).map(([key,p])=>{
@@ -1405,6 +1447,8 @@ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>showTab(b.dataset.tab
   initStore();
   showTab(S.tab||"store");
   probeNet();
+  // singles prices: auto-refresh once a day (manual button always available; failures keep old prices)
+  if(S.singles.length && Date.now()-(S.lastCheck||0) > DAY) refreshPrices();
 })();
 </script>
 </body>
