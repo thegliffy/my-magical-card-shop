@@ -26,7 +26,7 @@ Then open `http://localhost:8000/`.
 
 ## Android
 
-`android/DeckDollar-v3.4-debug.apk` is a WebView-wrapper build (the game is bundled and served from the `appassets.androidplatform.net` https origin, so API calls and localStorage behave like a normal site). Debug-signed; install directly.
+`android/DeckDollar-v3.5-debug.apk` is a WebView-wrapper build (the game is bundled and served from the `appassets.androidplatform.net` https origin, so API calls and localStorage behave like a normal site). Debug-signed; install directly.
 
 ## Data & credits
 

@@ -179,7 +179,7 @@
 <body>
 
 <header>
-  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v3.4</span></div>
+  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v3.5</span></div>
   <div class="stats">
     <div class="stat"><label>Cash</label><b id="cash">$0.00</b></div>
     <div class="stat"><label>Sealed stock</label><b id="sealedVal">$0.00</b></div>
@@ -193,6 +193,7 @@
   <label class="note">Stocking set:&nbsp;<select id="setSel"></select></label>
   <button id="refresh" title="Re-fetch live Scryfall USD prices for your singles">↻ Refresh prices</button>
   <span class="note" id="priceStamp"></span>
+  <span class="note" id="imgNote"></span>
   <span class="note" style="margin-left:auto" id="netStatus">checking Scryfall…</span>
 </section>
 <div class="substats" id="substats"></div>
@@ -403,6 +404,62 @@ function blip(freq=520, dur=0.07, type="triangle", gain=0.05){
   }catch(e){}
 }
 
+/* ---- persistent set image cache: download once, keep the data across reloads ---- */
+const IMG_CACHE = new Map();            // url -> objectURL (session layer, LRU)
+const IMG_CACHE_MAX = 700;
+const IMG_DB = "cardimg-v1";
+const hasCaches = typeof caches !== "undefined";
+const imgQ = { tok:0, urls:[], active:0, done:0, total:0 };
+function cacheImg(u){ return IMG_CACHE.get(u) || u; }
+function putImg(u,b){
+  if(!IMG_CACHE.has(u)) IMG_CACHE.set(u, URL.createObjectURL(b));
+  while(IMG_CACHE.size > IMG_CACHE_MAX){
+    const k = IMG_CACHE.keys().next().value;
+    URL.revokeObjectURL(IMG_CACHE.get(k)); IMG_CACHE.delete(k);
+  }
+}
+function imgNote(){ const el=$("imgNote"); if(!el) return;
+  el.textContent = imgQ.total ? (imgQ.done<imgQ.total ? `🖼 ${imgQ.done}/${imgQ.total}` : `🖼 ${imgQ.total} cached ✓`) : ""; }
+async function trimDb(cache){
+  try{ const keys = await cache.keys();
+    if(keys.length > 3000) for(const req of keys.slice(0, keys.length-2200)) await cache.delete(req);
+  }catch(e){}
+}
+async function warmImages(setCode, urls){
+  const tok = ++imgQ.tok;
+  imgQ.total = urls.length; imgQ.done = 0; imgNote();
+  const cache = hasCaches ? await caches.open(IMG_DB).catch(()=>null) : null;
+  const todo = [];
+  for(const u of urls){
+    if(tok !== imgQ.tok) return;
+    if(!u){ imgQ.done++; continue; }
+    if(IMG_CACHE.has(u)){ imgQ.done++; continue; }
+    if(cache){
+      try{ const hit = await cache.match(u);
+        if(hit){ putImg(u, await hit.blob()); imgQ.done++; if(imgQ.done%24===0) imgNote(); continue; }
+      }catch(e){}
+    }
+    todo.push(u);
+  }
+  imgQ.urls = todo;
+  const pump = () => {
+    if(tok !== imgQ.tok) return;                    // set changed -> abandon this warm-up
+    while(imgQ.active < 4 && imgQ.urls.length){
+      const u = imgQ.urls.shift(); imgQ.active++;
+      fetch(u).then(r => { if(!r.ok) throw new Error("img "+r.status);
+        if(cache) cache.put(u, r.clone()).catch(()=>{});   // persist: download once, keep it
+        return r.blob(); })
+        .then(b => { if(tok===imgQ.tok) putImg(u,b); })
+        .catch(()=>{})
+        .finally(()=>{ imgQ.active--; imgQ.done++;
+          if(imgQ.done%8===0||imgQ.done===imgQ.total) imgNote();
+          if(!imgQ.urls.length && !imgQ.active && cache) trimDb(cache);
+          pump(); });
+    }
+  };
+  pump();
+}
+
 /* ---- sets ---- */
 const FALLBACK_SETS = [
   {code:"fra",name:"Reality Fracture"},{code:"trk",name:"Star Trek"},{code:"hob",name:"The Hobbit"},
@@ -435,6 +492,7 @@ const EVcache = {};
 async function setPriceTable(code){
   if(EVcache[code]) return EVcache[code];
   const byRar = {common:[],uncommon:[],rare:[],mythic:[],land:[],any:[],anyFoil:[],foilByRar:{common:[],uncommon:[],rare:[],mythic:[]}};
+  const imgs = [];
   let url = `${SF}/cards/search?q=set%3A${code}&unique=cards&per_page=100`;
   let pages = 0;
   while(url && pages++ < 8){
@@ -443,6 +501,7 @@ async function setPriceTable(code){
       const p = parseFloat(c.prices&&c.prices.usd), pf = parseFloat(c.prices&&c.prices.usd_foil);
       const v = isNaN(p)?0:p;
       byRar.any.push(v);
+      imgs.push(c.image_uris&&(c.image_uris.small||c.image_uris.normal)||null);
       if(!isNaN(pf)) byRar.anyFoil.push(pf);
       if(/land/i.test(c.type_line||"")) byRar.land.push(v);
       if(byRar[c.rarity]) byRar[c.rarity].push(v);
@@ -459,7 +518,7 @@ async function setPriceTable(code){
   const evPlay = 7*mC + 3*mU + (0.875*mR + 0.125*mM) + mL + mAny + mFoilAny;
   const evCollector = 5*(0.85*fR+0.15*fM) + 3*fU + 7*fC;
   const evCommander = (0.875*mR+0.125*mM) + 3*mR + 7*mU + 9*mC + 20*mL;
-  const t = {mC,mU,mR,mM,mL,mAny,mFoilAny,fC,fU,fR,fM,evPlay,evCollector,evCommander,cards:byRar.any.length};
+  const t = {mC,mU,mR,mM,mL,mAny,mFoilAny,fC,fU,fR,fM,evPlay,evCollector,evCommander,cards:byRar.any.length,imgs};
   EVcache[code] = t; return t;
 }
 
@@ -471,6 +530,7 @@ async function renderOrderSheet(){
   $("orderNote").innerHTML = t
     ? `trade = 2026 US MSRP × 0.85 · est. value from <b>${t.cards}</b> live Scryfall prices for ${s.code.toUpperCase()}`
     : `trade = 2026 US MSRP × 0.85 · loading live set prices…`;
+  if(t && t.imgs) warmImages(s.code, t.imgs);   // download once, keep forever
   body.innerHTML += Object.entries(PRODUCTS).map(([key,p])=>{
     const cost = Math.round(p.msrp(ub)*TRADE*100)/100;
     let evLabel = `<span class="note">…</span>`;
@@ -628,7 +688,7 @@ function toCard(d, foil){
   if(foil) price = !isNaN(usdf)?usdf:(isNaN(usd)?0:usd*1.35);
   else price = isNaN(usd)?0:usd;
   return { id:d.id, name:d.name, rarity:d.rarity||"common", price,
-    img:(d.image_uris&&(d.image_uris.normal||d.image_uris.small))||null,
+    img:(d.image_uris&&(d.image_uris.small||d.image_uris.normal))||null,
     set:(d.set||"").toUpperCase(), cn:d.collector_number||"", url:d.scryfall_uri||null, foil:!!foil };
 }
 /* real play-booster slot spec (Wizards/Draftsim): 6 commons + 1 premium-common chance,
@@ -697,7 +757,7 @@ async function openPack(type){
     el.classList.remove("pending","r-c","r-u","r-r","r-m"); el.classList.add("r-"+c.rarity[0]);
     if(sl.foil) el.classList.add("foil");
     const front=el.querySelector(".front");
-    front.innerHTML=(c.img?`<img src="${c.img}" alt="" onerror="this.style.display='none'">`:`<div style="padding:10px;font-size:12px">${c.name}</div>`)
+    front.innerHTML=(c.img?`<img src="${cacheImg(c.img)}" alt="" onerror="this.style.display='none'">`:`<div style="padding:10px;font-size:12px">${c.name}</div>`)
       +`<div class="priceTag"><span>${fmt(c.price)}</span><span class="nm">${c.name}</span></div>`;
     el.querySelector(".mark").textContent="SOLD";
     el.onclick=()=>{ pack.items[idx].sell=!pack.items[idx].sell;
@@ -914,7 +974,7 @@ function cardHTML(c){
   const badge=Math.abs(d)<0.005?"":`<span class="delta ${d>0?"up":"down"}">${d>0?"▲":"▼"}${Math.abs(pct).toFixed(0)}%</span>`;
   const loc=c.loc||"std", mu=MARKUP[loc]||1;
   return `<div class="card flipped r-${c.rarity[0]} ${c.foil?"foil":""}" title="${c.name} · ${c.set} #${c.cn}${c.foil?" · foil":""} · ${loc}${mu>1?` (+${Math.round((mu-1)*100)}%)`:""} · cost ${fmt(c.acq)}">
-    <div class="inner"><div class="face front">${c.img?`<img loading="lazy" src="${c.img}" alt="" onerror="this.style.display='none'">`:""}
+    <div class="inner"><div class="face front">${c.img?`<img loading="lazy" src="${cacheImg(c.img)}" alt="" onerror="this.style.display='none'">`:""}
       <div class="priceTag"><span>${fmt(c.price*mu)} ${badge}</span><span class="nm">${LOC_ICON[loc]}${c.foil?"✨":""}${c.name}</span></div>
     </div></div>
     <button class="sellBtn" data-sell="${c.uid}">sell ${fmt(c.price*mu)}</button></div>`;
