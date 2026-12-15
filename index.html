@@ -179,7 +179,7 @@
 <body>
 
 <header>
-  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v3.6</span></div>
+  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v3.7</span></div>
   <div class="stats">
     <div class="stat"><label>Cash</label><b id="cash">$0.00</b></div>
     <div class="stat"><label>Sealed stock</label><b id="sealedVal">$0.00</b></div>
@@ -381,9 +381,10 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
 async function fetchJSON(url, tries=2){
   let err;
   for(let i=0;i<=tries;i++){
+    await rateGate();
     try{
       const r = await fetch(url);
-      if(r.status===429){ err=new Error("HTTP 429"); await sleep(1200+Math.random()*700); continue; }
+      if(r.status===429){ err=new Error("HTTP 429"); await sleep(2000+Math.random()*1500); continue; }
       if(!r.ok) throw new Error("HTTP "+r.status);
       return await r.json();
     }
@@ -537,7 +538,7 @@ async function fetchSetTable(code){
   const fC=mean(byRar.foilByRar.common)||mC*1.35, fU=mean(byRar.foilByRar.uncommon)||mU*1.35,
         fR=mean(byRar.foilByRar.rare)||mR*1.35, fM=mean(byRar.foilByRar.mythic)||mM*1.35;
   const evPlay = 7*mC + 3*mU + (0.875*mR + 0.125*mM) + mL + mAny + mFoilAny;
-  const evCollector = 5*(0.85*fR+0.15*fM) + 3*fU + 7*fC;
+  const evCollector = (5*(0.85*fR+0.15*fM) + 3*fU + 7*fC) * 1.15; // special-treatment premium
   const evCommander = (0.875*mR+0.125*mM) + 3*mR + 7*mU + 9*mC + 20*mL;
   const t = {mC,mU,mR,mM,mL,mAny,mFoilAny,fC,fU,fR,fM,evPlay,evCollector,evCommander,cards:byRar.any.length,imgs};
   EVcache[code] = t; return t;
@@ -698,20 +699,35 @@ function shelfAction(act,t){
   }
 }
 
-/* ---- pack pulling (real cards, correct set + rarity via Scryfall random) ---- */
-async function pullRandom(setCode, rarity, anyOf){
+/* ---- pack pulling (real cards via Scryfall random; collector packs use print-level frame queries) ----
+   Collector structure researched from Wizards' "Collecting Reality Fracture" (2026):
+   15 cards + art card/token — 4 foil commons, 2 foil uncommons, 3 foil uncommons (1 special-frame),
+   1 foil art land, 1 foil rare/mythic (~17% mythic), 1 special-frame rare, 2 booster-fun rares,
+   1 foil booster-fun rare/mythic (~20% mythic; <1% serialized headliner = our "god pack", ×3 value);
+   65% of packs carry a foil token, else an art card. */
+async function pullQuery(setCode, qstr, unique, extras){
   const mk = excl => {
-    let q = `set:${setCode}`;
-    if(rarity) q += ` rarity:${rarity}`;
-    if(anyOf) q += ` ${anyOf}`;
-    if(excl) q += ` -f:story`;
-    return `${SF}/cards/random?q=${encodeURIComponent(q)}&unique=cards`;
+    let q = `set:${setCode}${qstr?" "+qstr:""}` + (excl?" -f:story":"");
+    return `${SF}/cards/random?q=${encodeURIComponent(q)}&unique=${unique||"cards"}` + (extras?"&include_extras=true":"");
   };
-  try{ return await fetchJSON(mk(true), 1); }
-  catch(e){
-    try{ return await fetchJSON(mk(false)); }
-    catch(e2){ window.__lastPullErr = (e2&&e2.message)||String(e2); return null; }
-  }
+  await rateGate();
+  try{ return await fetchJSON(mk(true), 2); }
+  catch(e){ try{ return await fetchJSON(mk(false), 2); }catch(e2){ window.__lastPullErr=(e2&&e2.message)||String(e2); return null; } }
+}
+/* global pacing gate: Scryfall's random endpoint throttles harder than the documented 100ms */
+let _lastReq = 0;
+async function rateGate(){
+  const wait = Math.max(0, _lastReq + 180 - performance.now());
+  if(wait) await sleep(wait);
+  _lastReq = performance.now();
+}
+/* {d, print} — print=true means the hit is a specific foil/special-frame print: price it by its own usd */
+async function pullSlot(setCode, sl){
+  let d = await pullQuery(setCode, sl.q||"", sl.print?"prints":"cards", sl.extras);
+  if(d) return {d, print:!!sl.print};
+  if(sl.fb){ d = await pullQuery(setCode, sl.fb, "prints"); if(d) return {d, print:true}; }
+  d = await pullQuery(setCode, sl.fb2||sl.fb||sl.q||"", "cards");
+  return d ? {d, print:false} : null;
 }
 async function probeNet(){
   const el=$("netStatus");
@@ -724,46 +740,55 @@ async function probeNet(){
   }
   const p=el.querySelector("[data-probe]"); if(p) p.onclick=probeNet;
 }
-function toCard(d, foil){
+function toCard(d, pm){
   const usd = parseFloat(d.prices&&d.prices.usd), usdf = parseFloat(d.prices&&d.prices.usd_foil);
-  let price;
-  if(foil) price = !isNaN(usdf)?usdf:(isNaN(usd)?0:usd*1.35);
-  else price = isNaN(usd)?0:usd;
+  let price, foil;
+  if(pm==="print"){ price = !isNaN(usd)?usd : (!isNaN(usdf)?usdf:0); foil=true; }
+  else if(pm===true){ price = !isNaN(usdf)?usdf : (isNaN(usd)?0:usd*1.35); foil=true; }
+  else { price = isNaN(usd)?0:usd; foil=false; }
   return { id:d.id, name:d.name, rarity:d.rarity||"common", price,
     img:(d.image_uris&&(d.image_uris.small||d.image_uris.normal))||null,
-    set:(d.set||"").toUpperCase(), cn:d.collector_number||"", url:d.scryfall_uri||null, foil:!!foil };
+    set:(d.set||"").toUpperCase(), cn:d.collector_number||"", url:d.scryfall_uri||null, foil };
 }
-/* real play-booster slot spec (Wizards/Draftsim): 6 commons + 1 premium-common chance,
-   3 uncommons, 1 rare/mythic, 1 land (sometimes upgraded), non-foil wildcard, foil wildcard, token/art */
+/* play booster (Wizards spec): 7 commons, 3 uncommons, rare-or-mythic 12.5%, land, wildcard,
+   guaranteed foil wildcard (real foil print), token/art card */
 function playPackSpec(){
   const slots=[];
-  for(let i=0;i<7;i++) slots.push({label:"common", rarity:"common"});
-  for(let i=0;i<3;i++) slots.push({label:"uncommon", rarity:"uncommon"});
-  slots.push({label:"rare", rarity: Math.random()<MYTHIC_RATE?"mythic":"rare"});
-  slots.push({label:"land", rarity:"", anyOf:"type:land"});
-  slots.push({label:"wildcard", rarity:""});
-  slots.push({label:"foil wild", rarity:"", foil:true});
-  slots.push({label:"token/art", rarity:"", anyOf:"type:token", token:true});
+  for(let i=0;i<7;i++) slots.push({label:"common", q:"rarity:common"});
+  for(let i=0;i<3;i++) slots.push({label:"uncommon", q:"rarity:uncommon"});
+  slots.push({label:"rare", q:`rarity:${Math.random()<MYTHIC_RATE?"mythic":"rare"}`});
+  slots.push({label:"land", q:"type:land"});
+  slots.push({label:"wildcard", q:""});
+  slots.push({label:"foil wild", q:"f:foil", print:true});
+  slots.push({label:"token/art", q:"type:token", extras:true, token:true});
   return slots;
 }
-/* collector pack: 15 cards, 12+ traditional foils, 5 rares+; ~1-in-300 "god pack" */
+/* collector booster — see research note above; 15 cards + token/art */
 function collectorPackSpec(){
-  const slots=[];
-  const god = Math.random() < 1/300;
-  for(let i=0;i<7;i++) slots.push({label:"foil common", rarity:"common", foil:true});
-  for(let i=0;i<3;i++) slots.push({label:"foil uncommon", rarity:"uncommon", foil:true});
-  for(let i=0;i<4;i++) slots.push({label:"foil rare", rarity: Math.random()<0.15?"mythic":"rare", foil:true});
-  slots.push({label: god?"GOD PACK":"top rare", rarity: god||Math.random()<0.30?"mythic":"rare", foil:true});
-  return slots;
+  const s=[]; const serial = Math.random() < 1/300;
+  for(let i=0;i<4;i++) s.push({label:"foil common", q:"rarity:common f:foil", fb:"rarity:common", print:true});
+  for(let i=0;i<2;i++) s.push({label:"foil uncommon", q:"rarity:uncommon f:foil", fb:"rarity:uncommon", print:true});
+  s.push({label:"special uncommon", q:"rarity:uncommon (f:borderless or f:showcase or f:extendedart)", fb:"rarity:uncommon f:foil", fb2:"rarity:uncommon", print:true});
+  for(let i=0;i<2;i++) s.push({label:"foil uncommon", q:"rarity:uncommon f:foil", fb:"rarity:uncommon", print:true});
+  s.push({label:"foil art land", q:"type:land f:foil", fb:"type:land", print:true});
+  s.push({label:"foil rare", q:`rarity:${Math.random()<0.17?"mythic":"rare"} f:foil`, fb:"rarity:rare f:foil", fb2:"rarity:rare", print:true});
+  s.push({label:"showcase rare", q:"rarity:rare (f:showcase or f:borderless or f:extendedart)", fb:"rarity:rare f:foil", fb2:"rarity:rare", print:true});
+  for(let i=0;i<2;i++) s.push({label:"booster fun rare", q:"rarity:rare (f:extendedart or f:fullart or f:borderless or f:showcase)", fb:"rarity:rare f:foil", fb2:"rarity:rare", print:true});
+  s.push({label: serial?"SERIALIZED ✨":"foil booster fun",
+    q:`rarity:${Math.random()<0.20?"mythic":"rare"} (f:borderless or f:extendedart or f:showcase or f:fullart) f:foil`,
+    fb:"rarity:rare f:foil", fb2:`rarity:${serial?"mythic":"rare"}`, print:true, serial});
+  s.push(Math.random()<0.65 ? {label:"foil token", q:"type:token", extras:true, token:true}
+                            : {label:"art card", q:"", token:true});
+  return s;
 }
-/* commander deck: commander + 3 rares + 7 uncommons + 9 rares→commons + 20-land lot */
+/* commander deck: commander + 3 rares + 7 uncommons + 9 commons + 20-land lot */
 function commanderSpec(){
   const slots=[];
-  slots.push({label:"commander", rarity: Math.random()<0.25?"mythic":"rare"});
-  for(let i=0;i<3;i++) slots.push({label:"rare", rarity:"rare"});
-  for(let i=0;i<7;i++) slots.push({label:"uncommon", rarity:"uncommon"});
-  for(let i=0;i<9;i++) slots.push({label:"common", rarity:"common"});
-  slots.push({label:"land lot ×20", rarity:"", anyOf:"type:land", lot:20});
+  slots.push({label:"commander", q:`rarity:${Math.random()<0.25?"mythic":"rare"}`});
+  for(let i=0;i<3;i++) slots.push({label:"rare", q:"rarity:rare"});
+  for(let i=0;i<7;i++) slots.push({label:"uncommon", q:"rarity:uncommon"});
+  for(let i=0;i<9;i++) slots.push({label:"common", q:"rarity:common"});
+  slots.push({label:"land lot ×20", q:"type:land", lot:20});
   return slots;
 }
 const PACK_LABEL = {play:"Play Booster", collector:"Collector Booster", commander:"Commander Deck"};
@@ -786,18 +811,19 @@ async function openPack(type){
 
   /* staggered parallel fetch (Scryfall-friendly pacing), ordered flip */
   const proms = slots.map((sl,i)=> new Promise(res=>setTimeout(async()=>{
-    res(await pullRandom(setCode, sl.rarity, sl.anyOf));
-  }, i*160 + Math.random()*80)));
+    res(await pullSlot(setCode, sl));
+  }, i*150 + Math.random()*70)));
 
-  function showPulled(el, d, sl){
-    let c = toCard(d, sl.foil);
+  function showPulled(el, r, sl){
+    let c = toCard(r.d, r.print ? "print" : (sl.print ? true : false));
+    if(sl.serial){ c.price = Math.round(c.price*3*100)/100; c.name = c.name+" (serialized)"; }
     if(sl.lot){ c.price = c.price*sl.lot; c.name = `${sl.lot}× ${c.name}`; }
     if(sl.token) c.price = 0;
     if(c.price > (S.stats.best?S.stats.best.price:0)) S.stats.best = {name:c.name, price:c.price, img:c.img, set:c.set};
     const idx=pack.items.length;
     pack.items.push({...c, acq:c.price, sell:false, uid:S.uid++});
     el.classList.remove("pending","r-c","r-u","r-r","r-m"); el.classList.add("r-"+c.rarity[0]);
-    if(sl.foil) el.classList.add("foil");
+    if(c.foil) el.classList.add("foil");
     const front=el.querySelector(".front");
     front.innerHTML=(c.img?`<img src="${cacheImg(c.img)}" alt="" onerror="this.style.display='none'">`:`<div style="padding:10px;font-size:12px">${c.name}</div>`)
       +`<div class="priceTag"><span>${fmt(c.price)}</span><span class="nm">${c.name}</span></div>`;
@@ -821,23 +847,23 @@ async function openPack(type){
     const sl=slots[i];
     const el=makeSlot(sl.label);
     divs.appendChild(el);
-    const d = await proms[i];
-    if(!d){
-      if(sl.token){ /* token/art has no market value — just show a placeholder */
+    const r = await proms[i];
+    if(!r){
+      if(sl.token){ /* token/art has no market value — placeholder */
         el.classList.remove("pending");
         el.classList.add("flipped");
-        el.querySelector(".front").innerHTML=`<div style="padding:14px;font-size:12px;color:var(--dim)">🎟 Token / Art card<div style="margin-top:6px;font-weight:700;color:var(--ink)">$0.00</div></div>`;
+        el.querySelector(".front").innerHTML=`<div style="padding:14px;font-size:12px;color:var(--dim)">${sl.label==="art card"?"🎨 Art card":"🎟 Token / Art card"}<div style="margin-top:6px;font-weight:700;color:var(--ink)">$0.00</div></div>`;
         continue;
       }
       el.remove(); failed.push(sl); continue;
     }
-    showPulled(el, d, sl);
+    showPulled(el, r, sl);
   }
   /* retry pass for network/rate-limit blips */
   let fixedN=0;
   for(const sl of failed){
-    const d = await pullRandom(setCode, sl.rarity, sl.anyOf);
-    if(d){ fixedN++; const el=makeSlot(sl.label+" ↻"); divs.appendChild(el); showPulled(el, d, sl); }
+    const r = await pullSlot(setCode, sl);
+    if(r){ fixedN++; const el=makeSlot(sl.label+" ↻"); divs.appendChild(el); showPulled(el, r, sl); }
     await sleep(280);
   }
   const lostPulls = failed.length - fixedN;
@@ -854,6 +880,7 @@ async function openPack(type){
   $("packDone").disabled=false; $("packDone").textContent="Done — to the shelf";
   updatePackTotal(); save(); renderStats();
 }
+
 function markedTotal(){ return pack?pack.items.reduce((a,c)=>a+(c.sell?c.price:0),0):0; }
 function updatePackTotal(){ $("packTotal").innerHTML="marked <b>"+fmt(markedTotal())+"</b> · shelf free "+freeSinglesSlots(); }
 function finishPack(){
