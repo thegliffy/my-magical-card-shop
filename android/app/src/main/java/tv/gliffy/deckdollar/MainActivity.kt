@@ -42,4 +42,19 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
     }
+
+    override fun onPause() {
+        super.onPause()
+        webView.onPause()      // pause JS timers (shop sim, animations)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        webView.onResume()
+    }
+
+    override fun onDestroy() {
+        webView.destroy()
+        super.onDestroy()
+    }
 }

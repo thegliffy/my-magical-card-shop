@@ -181,7 +181,7 @@
   /* singles shelf */
   #invGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:12px}
   .sellBtn{position:absolute;top:5px;right:5px;z-index:3;background:rgba(12,22,14,.85);color:#b6ffb8;
-    border:1px solid #2c6e37;border-radius:7px;font-size:11px;font-weight:800;padding:3px 7px;cursor:pointer;display:none}
+    border:1px solid #2c6e37;border-radius:7px;font-size:11px;font-weight:800;padding:3px 7px;cursor:pointer;display:block}
   #invGrid .card:hover .sellBtn{display:block}
   .delta{font-size:10px;font-weight:800;padding:0 4px;border-radius:5px;background:rgba(0,0,0,.55)}
   .delta.up{color:#7dff9b}.delta.down{color:#ff9d95}
@@ -198,7 +198,7 @@
 <body>
 
 <header>
-  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v4.0</span></div>
+  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v4.1</span></div>
   <div class="stats">
     <div class="stat"><label>Cash</label><b id="cash">$0.00</b></div>
     <div class="stat"><label>Sealed stock</label><b id="sealedVal">$0.00</b></div>
@@ -365,8 +365,8 @@ if(!(window.CSS&&CSS.supports&&CSS.supports("backface-visibility","hidden")))
 /* ---- state ---- */
 function freshState(){
   return {cash:START_CASH,
-    packs:{play:{n:0,cost:0}, collector:{n:0,cost:0}},
-    units:{bundle:{n:0,cost:0}, commander:{n:0,cost:0}},
+    packs:{play:{n:0,cost:0,lots:[]}, collector:{n:0,cost:0,lots:[]}},
+    units:{bundle:{n:0,cost:0,lots:[]}, commander:{n:0,cost:0,lots:[]}},
     singles:[], retail:{play:6.99, collector:26.99, bundle:69.99, commander:74.99},
     upgrades:{store:1, sealedRack:0, singlesRack:0, bulk:false, glass:false, vault:false},
     bulkThreshold:1.00,
@@ -380,6 +380,8 @@ function freshState(){
 let S = load() || freshState();
 if(S.bulkThreshold==null) S.bulkThreshold=1.00;   // migrate older v3 saves
 if(!S.priceCache) S.priceCache={sets:{}};
+for(const k of ["play","collector"]) if(!S.packs[k].lots) S.packs[k].lots=[];
+for(const k of ["bundle","commander"]) if(!S.units[k].lots) S.units[k].lots=[];
 if(S.setsCache===undefined) S.setsCache=null;
 if(!S.tab) S.tab="overview";
 if(S.stats){ S.stats.ripN=S.stats.ripN||0; S.stats.ripVal=S.stats.ripVal||0; }
@@ -389,6 +391,7 @@ function save(){ try{ localStorage.setItem("deckdollar_v3", JSON.stringify(S)); 
 
 /* ---- helpers ---- */
 const fmt = n => "$" + (n||0).toFixed(2);
+const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;"}[c]));
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 /* transport: direct only — Scryfall sends ACAO:* so it works from any origin we serve on.
    (A sticky proxy-chain previously poisoned every request after one transient TypeError.) */
@@ -397,7 +400,7 @@ async function fetchJSON(url, tries=2){
   for(let i=0;i<=tries;i++){
     await rateGate();
     try{
-      const r = await fetch(url);
+      const r = await fetch(url,{signal:AbortSignal.timeout(9000)});
       if(r.status===429){ err=new Error("HTTP 429"); await sleep(2000+Math.random()*1500); continue; }
       if(!r.ok) throw new Error("HTTP "+r.status);
       return await r.json();
@@ -629,6 +632,12 @@ function canBuyProduct(key){
   if(S.cash<cost) return {ok:false, why:`need ${fmt(cost)}`};
   return {ok:true, cost};
 }
+/* sealed lots: stock remembers which set it was bought for */
+function lotGive(pool,setCode,qty){ let l=pool.lots.find(x=>x.set===setCode);
+  if(l) l.n+=qty; else pool.lots.push({set:setCode,n:qty}); }
+function lotTake(pool){ let l=pool.lots.find(x=>x.n>0);
+  if(!l && pool.n>0){ l={set:currentSet().code,n:pool.n}; pool.lots=[l]; }   // legacy stock backfill
+  if(l) l.n--; return l; }
 function buyProduct(key){
   const chk=canBuyProduct(key);
   if(!chk.ok){ toast(chk.why+"."); return false; }
@@ -640,10 +649,11 @@ function buyProduct(key){
     const need=p.packs(ub);
     const pool=S.packs[p.packType]; const n=pool.n+need;
     pool.cost = (pool.n*pool.cost + cost)/n; pool.n = n;
+    lotGive(pool, s.code, need);
     toast(`Ordered ${p.name}: +${need} ${p.packType} packs @ avg ${fmt(pool.cost)} cost`);
   }else{
     const u=S.units[key]; const n=u.n+1;
-    u.cost=(u.n*u.cost+cost)/n; u.n=n;
+    u.cost=(u.n*u.cost+cost)/n; u.n=n; lotGive(u, s.code, 1);
     toast(`Ordered ${p.name} for ${fmt(cost)}`);
   }
   save(); renderAll();
@@ -686,12 +696,14 @@ function renderShelf(){
 function shelfAction(act,t){
   if(act==="sellpack"){
     if(!S.packs[t].n) return;
-    S.packs[t].n--; S.cash += S.retail[t]; S.stats.soldPacks++;
+    S.packs[t].n--; const l1=S.packs[t].lots.find(l=>l.n>0); if(l1)l1.n--;
+    S.cash += S.retail[t]; S.stats.soldPacks++;
     blip(980,.1,"square",.04); save(); renderAll();
     toast(`Sold a ${t} pack for ${fmt(S.retail[t])}`);
   }else if(act==="sellunit"){
     if(!S.units[t].n) return;
-    S.units[t].n--; S.cash += S.retail[t]; S.stats.soldUnits++;
+    S.units[t].n--; const l2=S.units[t].lots.find(l=>l.n>0); if(l2)l2.n--;
+    S.cash += S.retail[t]; S.stats.soldUnits++;
     blip(980,.1,"square",.04); save(); renderAll();
     toast(`Sold a sealed ${t} for ${fmt(S.retail[t])}`);
   }else if(act==="openbundle"){
@@ -702,6 +714,8 @@ function shelfAction(act,t){
     const per=S.units.bundle.cost/9;
     const pool=S.packs.play; const n=pool.n+add;
     pool.cost = n? (pool.n*pool.cost + per*add)/n : 0; pool.n=n;
+    const bl=S.units.bundle.lots.find(l=>l.n>=0);
+    if(add) lotGive(pool, (bl&&bl.set)||currentSet().code, add);
     let extra="";
     if(over){ const got=over*S.retail.play; S.cash+=got; S.stats.soldPacks+=over;
       extra=` · ${over} didn't fit — sold at retail ${fmt(got)}`; }
@@ -760,8 +774,9 @@ function toCard(d, pm){
   if(pm==="print"){ price = !isNaN(usd)?usd : (!isNaN(usdf)?usdf:0); foil=true; }
   else if(pm===true){ price = !isNaN(usdf)?usdf : (isNaN(usd)?0:usd*1.35); foil=true; }
   else { price = isNaN(usd)?0:usd; foil=false; }
+  const iu = d.image_uris || (d.card_faces&&d.card_faces[0]&&d.card_faces[0].image_uris) || null;
   return { id:d.id, name:d.name, rarity:d.rarity||"common", price,
-    img:(d.image_uris&&(d.image_uris.small||d.image_uris.normal))||null,
+    img:(iu&&(iu.small||iu.normal))||null,
     set:(d.set||"").toUpperCase(), cn:d.collector_number||"", url:d.scryfall_uri||null, foil };
 }
 /* play booster (Wizards spec): 7 commons, 3 uncommons, rare-or-mythic 12.5%, land, wildcard,
@@ -773,24 +788,24 @@ function playPackSpec(){
   slots.push({label:"rare", q:`rarity:${Math.random()<MYTHIC_RATE?"mythic":"rare"}`});
   slots.push({label:"land", q:"type:land"});
   slots.push({label:"wildcard", q:""});
-  slots.push({label:"foil wild", q:"f:foil", print:true});
+  slots.push({label:"foil wild", q:"is:foil", print:true});
   slots.push({label:"token/art", q:"type:token", extras:true, token:true});
   return slots;
 }
 /* collector booster — see research note above; 15 cards + token/art */
 function collectorPackSpec(){
   const s=[]; const serial = Math.random() < 1/300;
-  for(let i=0;i<4;i++) s.push({label:"foil common", q:"rarity:common f:foil", fb:"rarity:common", print:true});
-  for(let i=0;i<2;i++) s.push({label:"foil uncommon", q:"rarity:uncommon f:foil", fb:"rarity:uncommon", print:true});
-  s.push({label:"special uncommon", q:"rarity:uncommon (f:borderless or f:showcase or f:extendedart)", fb:"rarity:uncommon f:foil", fb2:"rarity:uncommon", print:true});
-  for(let i=0;i<2;i++) s.push({label:"foil uncommon", q:"rarity:uncommon f:foil", fb:"rarity:uncommon", print:true});
-  s.push({label:"foil art land", q:"type:land f:foil", fb:"type:land", print:true});
-  s.push({label:"foil rare", q:`rarity:${Math.random()<0.17?"mythic":"rare"} f:foil`, fb:"rarity:rare f:foil", fb2:"rarity:rare", print:true});
-  s.push({label:"showcase rare", q:"rarity:rare (f:showcase or f:borderless or f:extendedart)", fb:"rarity:rare f:foil", fb2:"rarity:rare", print:true});
-  for(let i=0;i<2;i++) s.push({label:"booster fun rare", q:"rarity:rare (f:extendedart or f:fullart or f:borderless or f:showcase)", fb:"rarity:rare f:foil", fb2:"rarity:rare", print:true});
+  for(let i=0;i<4;i++) s.push({label:"foil common", q:"rarity:common is:foil", fb:"rarity:common", print:true});
+  for(let i=0;i<2;i++) s.push({label:"foil uncommon", q:"rarity:uncommon is:foil", fb:"rarity:uncommon", print:true});
+  s.push({label:"special uncommon", q:"rarity:uncommon (border:borderless or frame:showcase or is:extendedart)", fb:"rarity:uncommon is:foil", fb2:"rarity:uncommon", print:true});
+  for(let i=0;i<2;i++) s.push({label:"foil uncommon", q:"rarity:uncommon is:foil", fb:"rarity:uncommon", print:true});
+  s.push({label:"foil art land", q:"type:land is:foil", fb:"type:land", print:true});
+  s.push({label:"foil rare", q:`rarity:${Math.random()<0.17?"mythic":"rare"} is:foil`, fb:"rarity:rare is:foil", fb2:"rarity:rare", print:true});
+  s.push({label:"showcase rare", q:"rarity:rare (frame:showcase or border:borderless or is:extendedart)", fb:"rarity:rare is:foil", fb2:"rarity:rare", print:true});
+  for(let i=0;i<2;i++) s.push({label:"booster fun rare", q:"rarity:rare (is:extendedart or is:fullart or border:borderless or frame:showcase)", fb:"rarity:rare is:foil", fb2:"rarity:rare", print:true});
   s.push({label: serial?"SERIALIZED ✨":"foil booster fun",
-    q:`rarity:${Math.random()<0.20?"mythic":"rare"} (f:borderless or f:extendedart or f:showcase or f:fullart) f:foil`,
-    fb:"rarity:rare f:foil", fb2:`rarity:${serial?"mythic":"rare"}`, print:true, serial});
+    q:`rarity:${Math.random()<0.20?"mythic":"rare"} (border:borderless or is:extendedart or frame:showcase or is:fullart) is:foil`,
+    fb:"rarity:rare is:foil", fb2:`rarity:${serial?"mythic":"rare"}`, print:true, serial});
   s.push(Math.random()<0.65 ? {label:"foil token", q:"type:token", extras:true, token:true}
                             : {label:"art card", q:"", token:true});
   return s;
@@ -814,7 +829,9 @@ async function openPack(type){
   else { if(!S.packs[type].n) return; S.packs[type].n--; }
   const costPer = (type==="commander"?S.units.commander.cost:S.packs[type].cost) || 0;
   S.stats.opened++;
-  const setCode = currentSet().code;
+  const pool = type==="commander"?S.units.commander:S.packs[type];
+  const lot = lotTake(pool) || {set:currentSet().code,n:0};
+  const setCode = (lot.set||currentSet().code).toLowerCase();
   const slots = type==="collector"?collectorPackSpec():type==="commander"?commanderSpec():playPackSpec();
 
   const divs=$("slots"); divs.innerHTML="";
@@ -830,6 +847,8 @@ async function openPack(type){
 
   function showPulled(el, r, sl){
     let c = toCard(r.d, r.print ? "print" : (sl.print ? true : false));
+    c.pmul = sl.lot ? sl.lot : (sl.serial ? 3 : 1);
+    if(r.print) c.print=true;
     if(sl.serial){ c.price = Math.round(c.price*3*100)/100; c.name = c.name+" (serialized)"; }
     if(sl.lot){ c.price = c.price*sl.lot; c.name = `${sl.lot}× ${c.name}`; }
     if(sl.token) c.price = 0;
@@ -840,8 +859,8 @@ async function openPack(type){
     if(c.foil) el.classList.add("foil");
     if(sl.serial) el.classList.add("ser");
     const front=el.querySelector(".front");
-    front.innerHTML=(c.img?`<img src="${cacheImg(c.img)}" alt="" onerror="this.style.display='none'">`:`<div style="padding:10px;font-size:12px">${c.name}</div>`)
-      +`<div class="priceTag"><span>${fmt(c.price)}</span><span class="nm">${c.name}</span></div>`;
+    front.innerHTML=(c.img?`<img src="${cacheImg(c.img)}" alt="" onerror="this.style.display='none'">`:`<div style="padding:10px;font-size:12px">${esc(c.name)}</div>`)
+      +`<div class="priceTag"><span>${fmt(c.price)}</span><span class="nm">${esc(c.name)}</span></div>`;
     el.querySelector(".mark").textContent="SOLD";
     el.onclick=()=>{ pack.items[idx].sell=!pack.items[idx].sell;
       el.classList.toggle("selling",pack.items[idx].sell); blip(pack.items[idx].sell?300:640,.05); updatePackTotal(); };
@@ -889,6 +908,7 @@ async function openPack(type){
     toast(`Couldn't pull cards from Scryfall${window.__lastPullErr?` (${window.__lastPullErr})`:""} — pack returned to shelf.`, 5000);
     probeNet();
     if(type==="commander")S.units.commander.n++;else S.packs[type].n++;
+    lot.n++;
     S.stats.opened--; save(); $("overlay").classList.remove("show"); renderAll(); return;
   }
   S.stats.ripN=(S.stats.ripN||0)+1; S.stats.ripVal=(S.stats.ripVal||0)+tot;
@@ -932,7 +952,10 @@ async function refreshPrices(){
       const d=await fetchJSON(`${SF}/cards/${id}`,1);
       const usd=parseFloat(d.prices&&d.prices.usd), usdf=parseFloat(d.prices&&d.prices.usd_foil);
       for(const it of byId[id]){
-        const p = it.foil ? (!isNaN(usdf)?usdf:(isNaN(usd)?0:usd*1.35)) : (isNaN(usd)?0:usd);
+        const base = it.print ? (isNaN(usd)?0:usd)
+                   : it.foil ? (!isNaN(usdf)?usdf:(isNaN(usd)?0:usd*1.35))
+                   : (isNaN(usd)?0:usd);
+        const p = Math.round(base*(it.pmul||1)*100)/100;
         if(Math.abs(p-it.price)>0.001){ movers++; it.price=p; }
       }
     }catch(e){}
@@ -988,9 +1011,9 @@ function upState(k){
   if(k==="store") return u.store>=5 ? {max:true,label:`Lv ${u.store} · MAX`}
     : {cost:STORE_COST[u.store], label:`Lv ${u.store} → ${u.store+1}`};
   if(k==="sealedRack") return u.sealedRack>=3 ? {max:true,label:`${u.sealedRack}/3 · MAX`}
-    : {cost:SRACK_COST[u.sealedRack], label:`${u.sealedRack}/3`};
+    : {cost:SRACK_COST[u.sealedRack+1], label:`${u.sealedRack}/3`};
   if(k==="singlesRack") return u.singlesRack>=3 ? {max:true,label:`${u.singlesRack}/3 · MAX`}
-    : {cost:LRACK_COST[u.singlesRack], label:`${u.singlesRack}/3`};
+    : {cost:LRACK_COST[u.singlesRack+1], label:`${u.singlesRack}/3`};
   return u[k] ? {owned:true,label:"installed"} : {cost:ONE_TIME[k], label:""};
 }
 function renderUpgrades(){
@@ -1048,7 +1071,7 @@ function renderStats(){
   plEl.className=pl>=0?"pos":"neg";
   const b=S.stats.best;
   $("substats").innerHTML = `Packs ripped: <b>${S.stats.opened}</b> · packs sold: <b>${S.stats.soldPacks}</b> · units sold: <b>${S.stats.soldUnits}</b>`
-    + (b?` · best pull: <b>${b.name}</b> (${fmt(b.price)}, ${b.set})`:"");
+    + (b?` · best pull: <b>${esc(b.name)}</b> (${fmt(b.price)}, ${b.set})`:"");
   $("priceStamp").textContent = S.lastCheck ? "singles prices checked "+new Date(S.lastCheck).toLocaleString() : "singles priced at pull time";
 }
 const LOC_ICON = {std:"", bulk:"🪣", glass:"💎", vault:"🔒"};
@@ -1057,9 +1080,9 @@ function cardHTML(c){
   const pct=c.acq>0.01?(d/c.acq*100):(d>0.01?100:0);
   const badge=Math.abs(d)<0.005?"":`<span class="delta ${d>0?"up":"down"}">${d>0?"▲":"▼"}${Math.abs(pct).toFixed(0)}%</span>`;
   const loc=c.loc||"std", mu=MARKUP[loc]||1;
-  return `<div class="card flipped r-${c.rarity[0]} ${c.foil?"foil":""} ${c.serial?"ser":""}" title="${c.name} · ${c.set} #${c.cn}${c.foil?" · foil":""} · ${loc}${mu>1?` (+${Math.round((mu-1)*100)}%)`:""} · cost ${fmt(c.acq)}">
+  return `<div class="card flipped r-${c.rarity[0]} ${c.foil?"foil":""} ${c.serial?"ser":""}" title="${esc(c.name)} · ${c.set} #${c.cn}${c.foil?" · foil":""} · ${loc}${mu>1?` (+${Math.round((mu-1)*100)}%)`:""} · cost ${fmt(c.acq)}">
     <div class="inner"><div class="face front">${c.img?`<img loading="lazy" src="${cacheImg(c.img)}" alt="" onerror="this.style.display='none'">`:""}
-      <div class="priceTag"><span>${fmt(c.price*mu)} ${badge}</span><span class="nm">${LOC_ICON[loc]}${c.foil?"✨":""}${c.name}</span></div>
+      <div class="priceTag"><span>${fmt(c.price*mu)} ${badge}</span><span class="nm">${LOC_ICON[loc]}${c.foil?"✨":""}${esc(c.name)}</span></div>
     </div></div>
     <button class="sellBtn" data-sell="${c.uid}">sell ${fmt(c.price*mu)}</button></div>`;
 }
@@ -1101,7 +1124,7 @@ function renderOverview(){
     <div class="ovTile"><label>Sealed stock</label><b>${fmt(sv)}</b>
       <div class="note">${S.packs.play.n} play · ${S.packs.collector.n} collector<br>${S.units.bundle.n} bundles · ${S.units.commander.n} decks</div></div>
     <div class="ovTile"><label>Singles (live)</label><b>${fmt(iv)}</b>
-      <div class="note">${S.singles.length} cards${st.best?`<br>best pull: ${st.best.name} ${fmt(st.best.price)}`:""}</div></div>
+      <div class="note">${S.singles.length} cards${st.best?`<br>best pull: ${esc(st.best.name)} ${fmt(st.best.price)}`:""}</div></div>
     <div class="ovTile"><label>Net worth</label><b>${fmt(nw)}</b>
       <div class="note" style="color:${pl>=0?"var(--good)":"var(--bad)"}">${(pl<0?"-":"+")+fmt(Math.abs(pl))} vs ${fmt(START_CASH)} start</div></div>
     <div class="ovTile"><label>Activity</label><b style="font-size:14px">ripped ${st.opened||0} · sold ${st.soldPacks||0} packs / ${st.soldUnits||0} units</b>
@@ -1132,7 +1155,7 @@ function renderRipConsole(){
     ${rows.every(r=>!r.n)? `<div style="margin-top:12px"><button class="primary" id="goBuying">Nothing in stock — go to Buying →</button></div>`:""}
     <div class="note" style="margin-top:12px">
       Ripped: <b>${st.opened||0}</b> · avg pull value <b>${st.ripN?fmt(st.ripVal/st.ripN):"—"}</b>
-      ${st.best?` · best: <b>${st.best.name}</b> (${fmt(st.best.price)}, ${st.best.set})`:""}
+      ${st.best?` · best: <b>${esc(st.best.name)}</b> (${fmt(st.best.price)}, ${st.best.set})`:""}
       · free singles slots: <b>${free}</b>
       ${free===0?` <span class="capfull">— shelf full, overflow will quick-sell at 90%</span>`:""}
     </div>`;
@@ -1157,14 +1180,14 @@ const MAP=[
 "#...........#",
 "#.CC..DD....#",
 "#...........#",
-"#.1...2...3.#",
+"#..1...2...3#",
 "#...........#",
 "#.4...5...6.#",
 "#...........#",
 "#...........#",
-"#.r...R...p.#",
+"#...r...R...#",
 "#...........#",
-"#...........#",
+"#........p..#",
 "#...........#",
 "#...........#",
 "#...........#",
@@ -1184,7 +1207,7 @@ const PRODUCT_META={
   deck:    {label:"Commander decks", color:"#a5793a", icon:"👑", fair:()=>74.99},
   singles: {label:"Singles (market)",color:"#c2578f", icon:"🃏", fair:()=>0},
 };
-const SHELVES=[{c:2,r:6},{c:6,r:6},{c:10,r:6},{c:2,r:9},{c:6,r:9},{c:10,r:9}];
+const SHELVES=[{c:3,r:6},{c:7,r:6},{c:11,r:6},{c:2,r:9},{c:6,r:9},{c:10,r:9}];
 const PALLETS=[{c:2,r:2,key:"playDisplay"},{c:6,r:2,key:"collectorDisplay"},{c:2,r:4,key:"bundle"},{c:6,r:4,key:"commander"}];
 const SHELF_DEFAULTS=[{p:"playpack",price:6.99},{p:"colpack",price:26.99},{p:"singles",price:0},
                       {p:"bundle",price:69.99},{p:"deck",price:74.99},{p:null,price:0}];
@@ -1242,7 +1265,7 @@ function pickShelf(c){
 function saleAtShelf(c){
   const sh=S.shelves[c.pick.i]; if(!sh||!sh.p) return null;
   if(sh.p==="singles"){
-    const aff=S.singles.map(x=>({x,p:x.price*(MARKUP[x.loc||"std"]||1)}).filter(z=>z.p<=c.wallet+0.001));
+    const aff=S.singles.map(x=>({x,p:x.price*(MARKUP[x.loc||"std"]||1)})).filter(z=>z.p<=c.wallet+0.001);
     if(!aff.length) return null;
     const z=c.collector?aff.reduce((a,b)=>b.p>a.p?b:a):aff[Math.floor(Math.random()*aff.length)];
     S.singles.splice(S.singles.findIndex(s=>s.uid===z.x.uid),1);
@@ -1288,7 +1311,14 @@ function custTick(dt){
     }else if(c.phase==="out"){
       if(reached(c)) ST.customers.splice(ST.customers.indexOf(c),1);
     }
-    if(c.phase!=="browse") moveToward(c,2.6*dt);
+    if(c.phase!=="browse"){
+      moveToward(c,2.6*dt);
+      const mv=Math.hypot(c.x-(c.px==null?c.x:c.px),c.y-(c.py==null?c.y:c.py));
+      c.stuck = mv<0.02 ? (c.stuck||0)+dt : 0;
+      if(c.stuck>5){ ST.floats.push({x:c.x,y:c.y-0.7,txt:"🚶",t:0});
+        ST.customers.splice(ST.customers.indexOf(c),1); continue; }
+      c.px=c.x; c.py=c.y;
+    }
   }
   for(const f of [...ST.floats]){ f.t+=dt; f.y-=0.55*dt; if(f.t>1.8) ST.floats.splice(ST.floats.indexOf(f),1); }
 }
@@ -1323,7 +1353,7 @@ function storeTap(x,y){
       if(chk.ok){ if(buyProduct(p.key)) ST.floats.push({x:p.c+1,y:p.r-0.7,txt:"-"+fmt(chk.cost),t:0}); }
       else toast(chk.why+".");
       return; } }
-  if(Math.abs(x-2.5)<1.3&&Math.abs(y-11.5)<0.9){
+  if(Math.abs(x-4.5)<1.3&&Math.abs(y-11.5)<0.9){
     const t=S.packs.collector.n?"collector":S.packs.play.n?"play":S.units.commander.n?"commander":null;
     if(t) openPack(t); else toast("Nothing to rip — tap a crate to order stock.");
     return; }
@@ -1379,7 +1409,7 @@ function drawStore(){
     g.moveTo(wx*TS+TS*1.5,TS*0.18); g.lineTo(wx*TS+TS*1.5,TS*0.82);
     g.moveTo(wx*TS,TS*0.5); g.lineTo(wx*TS+TS*3,TS*0.5); g.stroke();
   }
-  for(const L of [[6.5,3],[3,7],[10,7],[6.5,10.5],[6.5,14],[6.5,20]]){
+  for(const L of [[6.5,4],[4,8],[8,8],[6.5,14],[6.5,20]]){
     const rg=g.createRadialGradient(L[0]*TS,L[1]*TS,14,L[0]*TS,L[1]*TS,150);
     rg.addColorStop(0,"rgba(255,225,150,.15)"); rg.addColorStop(1,"rgba(255,225,150,0)");
     g.fillStyle=rg; g.fillRect(L[0]*TS-150,L[1]*TS-150,300,300);
@@ -1424,9 +1454,9 @@ function drawStore(){
     }
     g.restore();
   });
-  drawFixture(g,2.5,11.5,"🎴","#8a4f4f","rip");
-  drawFixture(g,6.5,11.5,"💰","#b08a2e","till");
-  drawFixture(g,10.5,11.5,"🪴","#3f7a4f","plant");
+  drawFixture(g,4.5,11.5,"🎴","#8a4f4f","rip");
+  drawFixture(g,8.5,11.5,"💰","#b08a2e","till");
+  drawFixture(g,9.5,13.5,"🪴","#3f7a4f","plant");
   g.fillStyle="#3a4238"; rr(g,5.4*TS,22.05*TS,2.2*TS,0.62*TS,5); g.fill();
   g.strokeStyle="#66735c"; g.lineWidth=1.5; rr(g,5.55*TS,22.13*TS,1.9*TS,0.46*TS,4); g.stroke();
   g.fillStyle="#e8e2c8"; g.font="bold 8px system-ui"; g.fillText("WELCOME",6.5*TS,22.36*TS);
@@ -1476,9 +1506,10 @@ function initStore(){
   $("spPrice").onchange=()=>{ const sh=S.shelves[popShelf];
     sh.price=Math.max(0,parseFloat($("spPrice").value)||0); syncPop(); save(); };
   ST.simT=performance.now();
-  setInterval(()=>{
+  setInterval(()=>{ try{
     const now=performance.now(); const dt=Math.min(1,(now-ST.simT)/1000)||0; ST.simT=now;
     playerStep(dt); custTick(dt);
+  }catch(e){ console.error("sim tick",e); }
   },50);
   (function loop(){ drawStore(); requestAnimationFrame(loop); })();
 }
