@@ -78,9 +78,9 @@
 
   /* top-down store */
   #storeWrap{display:flex;justify-content:center}
-  #storeCanvas{width:100%;max-width:1600px;height:auto;border:1px solid var(--line);border-radius:12px;
+  #storeCanvas{width:100%;max-width:660px;height:auto;border:1px solid var(--line);border-radius:12px;
     background:#101a28;touch-action:none;display:block}
-  #touchCtl{display:flex;justify-content:space-between;align-items:center;margin:10px auto 0;max-width:1600px}
+  #touchCtl{display:flex;justify-content:space-between;align-items:center;margin:10px auto 0;max-width:660px}
   .dpad{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,44px);gap:4px}
   .dpad button{font-size:16px;padding:0;border-radius:10px}
   #shelfPop{position:fixed;inset:0;background:rgba(4,8,14,.7);display:none;align-items:center;justify-content:center;z-index:60}
@@ -198,7 +198,7 @@
 <body>
 
 <header>
-  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v3.9</span></div>
+  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v4.0</span></div>
   <div class="stats">
     <div class="stat"><label>Cash</label><b id="cash">$0.00</b></div>
     <div class="stat"><label>Sealed stock</label><b id="sealedVal">$0.00</b></div>
@@ -227,7 +227,7 @@
 
 <section class="tabPage" data-page="store">
   <h2 class="sec">Your store <span class="tag">tap the floor to walk · tap a shelf → assign product &amp; price · tap a crate to order · tap 🎴 to rip</span></h2>
-  <div id="storeWrap"><canvas id="storeCanvas" width="1152" height="624"></canvas></div>
+  <div id="storeWrap"><canvas id="storeCanvas" width="624" height="1152"></canvas></div>
   <div id="touchCtl">
     <span class="note" id="storeLive"></span>
   </div>
@@ -1151,19 +1151,30 @@ function showTab(name){
 /* ---- top-down store (v3.3) ---- */
 const TS=40;
 const MAP=[
-"########################",
-"#......................#",
-"#.AA.BB.CC.DD..........#",
-"#......................#",
-"#..1...2...3....4......#",
-"#......................#",
-"#......................#",
-"#..5..........6........#",
-"#......................#",
-"#.rr.........R...pp....#",
-"#......................#",
-"#......................#",
-"##########....##########",
+"#############",
+"#...........#",
+"#.AA..BB....#",
+"#...........#",
+"#.CC..DD....#",
+"#...........#",
+"#.1...2...3.#",
+"#...........#",
+"#.4...5...6.#",
+"#...........#",
+"#...........#",
+"#.r...R...p.#",
+"#...........#",
+"#...........#",
+"#...........#",
+"#...........#",
+"#...........#",
+"#...........#",
+"#...........#",
+"#...........#",
+"#...........#",
+"#...........#",
+"#...........#",
+"######..#####",
 ];
 const SOLIDCH="#ABCD123456rRp";
 const PRODUCT_META={
@@ -1173,8 +1184,8 @@ const PRODUCT_META={
   deck:    {label:"Commander decks", color:"#a5793a", icon:"👑", fair:()=>74.99},
   singles: {label:"Singles (market)",color:"#c2578f", icon:"🃏", fair:()=>0},
 };
-const SHELVES=[{c:3,r:4},{c:7,r:4},{c:11,r:4},{c:16,r:4},{c:3,r:7},{c:14,r:7}];
-const PALLETS=[{c:2,key:"playDisplay"},{c:5,key:"collectorDisplay"},{c:8,key:"bundle"},{c:11,key:"commander"}];
+const SHELVES=[{c:2,r:6},{c:6,r:6},{c:10,r:6},{c:2,r:9},{c:6,r:9},{c:10,r:9}];
+const PALLETS=[{c:2,r:2,key:"playDisplay"},{c:6,r:2,key:"collectorDisplay"},{c:2,r:4,key:"bundle"},{c:6,r:4,key:"commander"}];
 const SHELF_DEFAULTS=[{p:"playpack",price:6.99},{p:"colpack",price:26.99},{p:"singles",price:0},
                       {p:"bundle",price:69.99},{p:"deck",price:74.99},{p:null,price:0}];
 function defaultRetail(t){ const ub=isUB(currentSet().name);
@@ -1182,7 +1193,7 @@ function defaultRetail(t){ const ub=isUB(currentSet().name);
 function shelfStock(t){ return t==="playpack"?S.packs.play.n:t==="colpack"?S.packs.collector.n:
   t==="bundle"?S.units.bundle.n:t==="deck"?S.units.commander.n:S.singles.length; }
 function shelfStockTotal(){ return sealedUsed()+unitsUsed()+S.singles.length; }
-const ST={ player:{x:11.5,y:11.2}, keys:{}, target:null, customers:[], floats:[], spawnIn:5, simT:0, t:0 };
+const ST={ player:{x:6.5,y:13}, keys:{}, target:null, customers:[], floats:[], spawnIn:5, simT:0, t:0 };
 function tileAt(x,y){ if(y<0||y>=MAP.length) return "#"; const r=MAP[Math.floor(y)]; if(!r||x<0||x>=r.length) return "#"; return r[Math.floor(x)]; }
 function solidAt(x,y){ return SOLIDCH.includes(tileAt(x,y)); }
 function moveEnt(e,dx,dy,step){
@@ -1206,8 +1217,8 @@ function spawnCustomer(){
   const collector=Math.random()<0.22,lvl=S.upgrades.store;
   const wallet=collector?60+Math.random()*140+50*(lvl-1):8+Math.random()*32+12*(lvl-1);
   const crave=["playpack","colpack","bundle","deck","singles"][Math.floor(Math.random()*5)];
-  ST.customers.push({x:11.5,y:12.4,phase:"in",wallet:Math.round(wallet),collector,
-    tol:0.10+Math.random()*0.25,crave,hue:Math.floor(Math.random()*360),t:0,pick:null,dest:{x:11.5,y:10.6}});
+  ST.customers.push({x:6.5,y:22.4,phase:"in",wallet:Math.round(wallet),collector,
+    tol:0.10+Math.random()*0.25,crave,hue:Math.floor(Math.random()*360),t:0,pick:null,dest:{x:6.5,y:20}});
 }
 function okVal(c,t,price,fair){ const tol=c.tol*(c.crave===t?3:1);
   return price<=c.wallet+0.001 && (fair<=0 || price<=fair*(1+tol)); }
@@ -1259,7 +1270,7 @@ function custTick(dt){
         else{
           if(shelfStockTotal()>0){ S.stats.hesitations=(S.stats.hesitations||0)+1;
             ST.floats.push({x:c.x,y:c.y-0.7,txt:"😖 too pricey",t:0}); save(); }
-          c.phase="out"; c.dest={x:11.5,y:12.6};
+          c.phase="out"; c.dest={x:6.5,y:23.6};
         }
       }
     }else if(c.phase==="walkShelf"){
@@ -1272,7 +1283,7 @@ function custTick(dt){
           S.cash+=price; S.stats.custServed=(S.stats.custServed||0)+1; S.stats.custSales=(S.stats.custSales||0)+price;
           ST.floats.push({x:c.x,y:c.y-0.9,txt:"+"+fmt(price),t:0}); blip(1040,.06,"square",.03); save(); renderAll();
         }
-        c.phase="out"; c.dest={x:11.5,y:12.6};
+        c.phase="out"; c.dest={x:6.5,y:23.6};
       }
     }else if(c.phase==="out"){
       if(reached(c)) ST.customers.splice(ST.customers.indexOf(c),1);
@@ -1307,12 +1318,12 @@ function storeTap(x,y){
   for(let i=0;i<SHELVES.length;i++){ const s=SHELVES[i];
     if(Math.abs(x-(s.c+0.5))<0.9&&Math.abs(y-(s.r+0.5))<0.9){ openShelfPop(i); return; } }
   for(const p of PALLETS){
-    if(Math.abs(x-(p.c+1))<1.1&&Math.abs(y-2.5)<0.9){
+    if(Math.abs(x-(p.c+1))<1.1&&Math.abs(y-(p.r+0.5))<0.9){
       const chk=canBuyProduct(p.key);
-      if(chk.ok){ if(buyProduct(p.key)) ST.floats.push({x:p.c+1,y:1.8,txt:"-"+fmt(chk.cost),t:0}); }
+      if(chk.ok){ if(buyProduct(p.key)) ST.floats.push({x:p.c+1,y:p.r-0.7,txt:"-"+fmt(chk.cost),t:0}); }
       else toast(chk.why+".");
       return; } }
-  if(Math.abs(x-3)<1.3&&Math.abs(y-9.5)<0.9){
+  if(Math.abs(x-2.5)<1.3&&Math.abs(y-11.5)<0.9){
     const t=S.packs.collector.n?"collector":S.packs.play.n?"play":S.units.commander.n?"commander":null;
     if(t) openPack(t); else toast("Nothing to rip — tap a crate to order stock.");
     return; }
@@ -1335,9 +1346,9 @@ function drawFixture(g,cx,cy,icon,color,label){
 function drawStore(){
   if(S.tab!=="store") return;
   const cv=$("storeCanvas"); if(!sctx) sctx=cv.getContext("2d");
-  const g=sctx; const SS=cv.width/(24*40);
+  const g=sctx; const SS=cv.width/(13*40);
   g.setTransform(SS,0,0,SS,0,0);
-  g.clearRect(0,0,24*40,13*40);
+  g.clearRect(0,0,13*40,24*40);
   for(let y=0;y<MAP.length;y++)for(let x=0;x<MAP[y].length;x++){
     const ch=MAP[y][x],px=x*TS,py=y*TS;
     if(ch==="#"){
@@ -1357,7 +1368,7 @@ function drawStore(){
       g.fillStyle="rgba(0,0,0,.12)"; g.fillRect(px,py+TS-1,TS,1);
     }
   }
-  for(const wx of [4,10,16]){
+  for(const wx of [1,5,9]){
     const gr=g.createLinearGradient(0,TS*0.15,0,TS*0.85);
     gr.addColorStop(0,"#bfe4ff"); gr.addColorStop(1,"#4a7fb0");
     g.fillStyle=gr; rr(g,wx*TS,TS*0.18,TS*3,TS*0.64,6); g.fill();
@@ -1368,16 +1379,16 @@ function drawStore(){
     g.moveTo(wx*TS+TS*1.5,TS*0.18); g.lineTo(wx*TS+TS*1.5,TS*0.82);
     g.moveTo(wx*TS,TS*0.5); g.lineTo(wx*TS+TS*3,TS*0.5); g.stroke();
   }
-  for(const L of [[6,6],[12,5],[18,8],[8,10]]){
+  for(const L of [[6.5,3],[3,7],[10,7],[6.5,10.5],[6.5,14],[6.5,20]]){
     const rg=g.createRadialGradient(L[0]*TS,L[1]*TS,14,L[0]*TS,L[1]*TS,150);
     rg.addColorStop(0,"rgba(255,225,150,.15)"); rg.addColorStop(1,"rgba(255,225,150,0)");
     g.fillStyle=rg; g.fillRect(L[0]*TS-150,L[1]*TS-150,300,300);
   }
-  g.fillStyle="#5e2f3a"; rr(g,9.6*TS,10.9*TS,3.8*TS,1.15*TS,8); g.fill();
-  g.strokeStyle="#7c4353"; g.lineWidth=2; rr(g,9.8*TS,11.02*TS,3.4*TS,0.9*TS,6); g.stroke();
+  g.fillStyle="#5e2f3a"; rr(g,4.6*TS,16*TS,3.8*TS,1.15*TS,8); g.fill();
+  g.strokeStyle="#7c4353"; g.lineWidth=2; rr(g,4.8*TS,16.12*TS,3.4*TS,0.9*TS,6); g.stroke();
   g.textAlign="center"; g.textBaseline="middle";
   for(const p of PALLETS){
-    const px=p.c*TS,py=2*TS;
+    const px=p.c*TS,py=p.r*TS;
     g.fillStyle="rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(px+TS,py+TS*1.05,TS*0.95,7,0,0,7); g.fill();
     g.fillStyle="#7a5a34"; rr(g,px+3,py-6,TS*2-6,TS+4,6); g.fill();
     g.fillStyle="#8f6b3f"; rr(g,px+7,py-2,TS*2-14,TS-4,5); g.fill();
@@ -1400,7 +1411,7 @@ function drawStore(){
       g.fillStyle=gr; rr(g,px+5,py-5,TS-10,TS-2,5); g.fill();
       g.font="19px system-ui"; g.fillText(m.icon,px+TS/2,py+TS*0.6);
       g.fillStyle="#ffe9a8"; g.font="bold 11px system-ui";
-      g.fillText(sh.p==="singles"?"market":fmt(sh.price), px+TS/2, py+TS-5);
+      g.fillText(sh.p==="singles"?"market":fmt(sh.price), px+TS/2, py+TS-10);
       const bgr=g.createRadialGradient(px+TS-3,py-7,1,px+TS-3,py-7,9);
       bgr.addColorStop(0,n>0?"#22344a":"#7c2a31"); bgr.addColorStop(1,"#0d1117");
       g.fillStyle=bgr; g.beginPath(); g.arc(px+TS-3,py-7,9,0,7); g.fill();
@@ -1413,15 +1424,15 @@ function drawStore(){
     }
     g.restore();
   });
-  drawFixture(g,3,9.5,"🎴","#8a4f4f","rip");
-  drawFixture(g,13.5,9.5,"💰","#b08a2e","till");
-  drawFixture(g,18,9.5,"🪴","#3f7a4f","");
-  g.fillStyle="#3a4238"; rr(g,10.9*TS,11.08*TS,2.2*TS,0.78*TS,5); g.fill();
-  g.strokeStyle="#66735c"; g.lineWidth=1.5; rr(g,11.05*TS,11.18*TS,1.9*TS,0.58*TS,4); g.stroke();
-  g.fillStyle="#e8e2c8"; g.font="bold 8px system-ui"; g.fillText("WELCOME",12*TS,11.47*TS);
-  g.fillStyle="#12202f"; g.fillRect(10*TS,12*TS,4*TS,TS);
-  g.strokeStyle="#3fb950"; g.lineWidth=2; g.strokeRect(10*TS+4,12*TS+4,4*TS-8,TS-8);
-  g.fillStyle="#3fb950"; g.font="12px system-ui"; g.fillText("🚪 IN / OUT",12*TS,12.5*TS);
+  drawFixture(g,2.5,11.5,"🎴","#8a4f4f","rip");
+  drawFixture(g,6.5,11.5,"💰","#b08a2e","till");
+  drawFixture(g,10.5,11.5,"🪴","#3f7a4f","plant");
+  g.fillStyle="#3a4238"; rr(g,5.4*TS,22.05*TS,2.2*TS,0.62*TS,5); g.fill();
+  g.strokeStyle="#66735c"; g.lineWidth=1.5; rr(g,5.55*TS,22.13*TS,1.9*TS,0.46*TS,4); g.stroke();
+  g.fillStyle="#e8e2c8"; g.font="bold 8px system-ui"; g.fillText("WELCOME",6.5*TS,22.36*TS);
+  g.fillStyle="#12202f"; g.fillRect(6*TS+1,23*TS+1,2*TS-2,TS-2);
+  g.strokeStyle="#3fb950"; g.lineWidth=2; g.strokeRect(6*TS+4,23*TS+4,2*TS-8,TS-8);
+  g.fillStyle="#3fb950"; g.font="bold 10px system-ui"; g.fillText("🚪 IN/OUT",7*TS,23.5*TS);
   for(const c of ST.customers){
     const bob=(c.phase==="in"||c.phase==="walkShelf"||c.phase==="out")?Math.sin(ST.t*9+c.hue)*1.4:0;
     g.fillStyle="rgba(0,0,0,.3)"; g.beginPath(); g.ellipse(c.x*TS,c.y*TS+9,8,3.5,0,0,7); g.fill();
@@ -1446,9 +1457,9 @@ function drawStore(){
     g.font="bold 15px system-ui"; g.fillText(f.txt, f.x*TS, f.y*TS);
     g.globalAlpha=1;
   }
-  const vg=g.createRadialGradient(480,260,190,480,260,580);
+  const vg=g.createRadialGradient(260,480,190,260,480,640);
   vg.addColorStop(0,"rgba(0,0,0,0)"); vg.addColorStop(1,"rgba(3,7,12,.40)");
-  g.fillStyle=vg; g.fillRect(0,0,24*40,13*40);
+  g.fillStyle=vg; g.fillRect(0,0,13*40,24*40);
   const live=$("storeLive");
   if(live) live.textContent=`in store: ${ST.customers.length} · served: ${S.stats.custServed||0} for ${fmt(S.stats.custSales||0)}`;
 }
@@ -1456,7 +1467,7 @@ function initStore(){
   const cv=$("storeCanvas");
   cv.addEventListener("pointerdown",e=>{
     const r=cv.getBoundingClientRect();
-    storeTap((e.clientX-r.left)/r.width*24,(e.clientY-r.top)/r.height*13);
+    storeTap((e.clientX-r.left)/r.width*13,(e.clientY-r.top)/r.height*24);
   });
   $("spDone").onclick=()=>$("shelfPop").classList.remove("show");
   $("shelfPop").addEventListener("click",e=>{ if(e.target.id==="shelfPop") $("shelfPop").classList.remove("show"); });

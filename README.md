@@ -28,7 +28,7 @@ Then open `http://localhost:8000/`.
 
 The `android/` directory contains the full WebView-wrapper build project (plain Activity + androidx.webkit `WebViewAssetLoader`; the game is bundled at `app/src/main/assets/index.html` and served from the `https://appassets.androidplatform.net` origin, so API calls and localStorage behave like a normal secure site).
 
-- Prebuilt: `android/DeckDollar-v3.9-debug.apk` (debug-signed — install directly), also attached to the GitHub release
+- Prebuilt: `android/DeckDollar-v4.0-debug.apk` (debug-signed — install directly), also attached to the GitHub release
 - Rebuild:
 
 ```bash
