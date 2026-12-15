@@ -78,9 +78,9 @@
 
   /* top-down store */
   #storeWrap{display:flex;justify-content:center}
-  #storeCanvas{width:100%;max-width:920px;height:auto;border:1px solid var(--line);border-radius:12px;
+  #storeCanvas{width:100%;max-width:1150px;height:auto;border:1px solid var(--line);border-radius:12px;
     background:#101a28;touch-action:none;display:block}
-  #touchCtl{display:flex;justify-content:space-between;align-items:center;margin:10px auto 0;max-width:920px}
+  #touchCtl{display:flex;justify-content:space-between;align-items:center;margin:10px auto 0;max-width:1150px}
   .dpad{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,44px);gap:4px}
   .dpad button{font-size:16px;padding:0;border-radius:10px}
   #shelfPop{position:fixed;inset:0;background:rgba(4,8,14,.7);display:none;align-items:center;justify-content:center;z-index:60}
@@ -179,7 +179,7 @@
 <body>
 
 <header>
-  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v3.7</span></div>
+  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v3.8</span></div>
   <div class="stats">
     <div class="stat"><label>Cash</label><b id="cash">$0.00</b></div>
     <div class="stat"><label>Sealed stock</label><b id="sealedVal">$0.00</b></div>
@@ -207,14 +207,9 @@
 </div>
 
 <section class="tabPage" data-page="store">
-  <h2 class="sec">Your store <span class="tag">tap a shelf → assign product &amp; price · tap a crate to order · tap 🎴 to rip · customers shop the shelves themselves</span></h2>
-  <div id="storeWrap"><canvas id="storeCanvas" width="768" height="416"></canvas></div>
+  <h2 class="sec">Your store <span class="tag">tap the floor to walk · tap a shelf → assign product &amp; price · tap a crate to order · tap 🎴 to rip</span></h2>
+  <div id="storeWrap"><canvas id="storeCanvas" width="960" height="520"></canvas></div>
   <div id="touchCtl">
-    <div class="dpad">
-      <span></span><button data-dir="up">▲</button><span></span>
-      <button data-dir="left">◀</button><span></span><button data-dir="right">▶</button>
-      <span></span><button data-dir="down">▼</button><span></span>
-    </div>
     <span class="note" id="storeLive"></span>
   </div>
   <div id="shelfPop">
@@ -1134,7 +1129,7 @@ function showTab(name){
 }
 
 /* ---- top-down store (v3.3) ---- */
-const TS=32;
+const TS=40;
 const MAP=[
 "########################",
 "#......................#",
@@ -1314,8 +1309,8 @@ function drawFixture(g,cx,cy,icon,color,label){
   const gr=g.createLinearGradient(px,py,px,py+TS);
   gr.addColorStop(0,color); gr.addColorStop(1,shade(color));
   g.fillStyle=gr; rr(g,px+2,py+2,TS-4,TS-4,7); g.fill();
-  g.font="14px system-ui"; g.fillText(icon,px+TS/2,py+TS*0.45);
-  if(label){ g.fillStyle="#8b9bb0"; g.font="9px system-ui"; g.fillText(label,px+TS/2,py+TS+9); }
+  g.font="17px system-ui"; g.fillText(icon,px+TS/2,py+TS*0.45);
+  if(label){ g.fillStyle="#8b9bb0"; g.font="11px system-ui"; g.fillText(label,px+TS/2,py+TS+9); }
 }
 function drawStore(){
   if(S.tab!=="store") return;
@@ -1357,8 +1352,8 @@ function drawStore(){
     g.strokeStyle="#5c431f"; g.lineWidth=3;
     g.beginPath(); g.moveTo(px+10,py+4); g.lineTo(px+TS*2-10,py+TS-10);
     g.moveTo(px+TS*2-10,py+4); g.lineTo(px+10,py+TS-10); g.stroke();
-    g.fillStyle="#cbd6e2"; g.font="10px system-ui"; g.fillText(fmt(prodCost(p.key)), px+TS, py+TS+10);
-    g.fillStyle="#9fb3cc"; g.font="9px system-ui"; g.fillText("tap=order", px+TS, py-12);
+    g.fillStyle="#cbd6e2"; g.font="12px system-ui"; g.fillText(fmt(prodCost(p.key)), px+TS, py+TS+10);
+    g.fillStyle="#9fb3cc"; g.font="11px system-ui"; g.fillText("tap=order", px+TS, py-12);
   }
   S.shelves.forEach((sh,i)=>{
     const s=SHELVES[i],px=s.c*TS,py=s.r*TS;
@@ -1371,14 +1366,14 @@ function drawStore(){
       const gr=g.createLinearGradient(px,py-8,px,py+TS);
       gr.addColorStop(0,m.color); gr.addColorStop(1,shade(m.color));
       g.fillStyle=gr; rr(g,px+5,py-5,TS-10,TS-2,5); g.fill();
-      g.font="15px system-ui"; g.fillText(m.icon,px+TS/2,py+TS*0.6);
-      g.fillStyle="#ffe9a8"; g.font="bold 9px system-ui";
-      g.fillText(sh.p==="singles"?"market":fmt(sh.price), px+TS/2, py+3);
+      g.font="19px system-ui"; g.fillText(m.icon,px+TS/2,py+TS*0.6);
+      g.fillStyle="#ffe9a8"; g.font="bold 11px system-ui";
+      g.fillText(sh.p==="singles"?"market":fmt(sh.price), px+TS/2, py+TS-5);
       const bgr=g.createRadialGradient(px+TS-3,py-7,1,px+TS-3,py-7,9);
       bgr.addColorStop(0,n>0?"#22344a":"#7c2a31"); bgr.addColorStop(1,"#0d1117");
       g.fillStyle=bgr; g.beginPath(); g.arc(px+TS-3,py-7,9,0,7); g.fill();
       g.strokeStyle=m.color; g.lineWidth=1.5; g.stroke();
-      g.fillStyle=n>0?"#e8eef5":"#ff9d95"; g.font="bold 9px system-ui"; g.fillText(String(n),px+TS-3,py-7);
+      g.fillStyle=n>0?"#e8eef5":"#ff9d95"; g.font="bold 11px system-ui"; g.fillText(String(n),px+TS-3,py-7);
     }else{
       g.setLineDash([5,4]); g.strokeStyle="#4a5b70"; g.lineWidth=2;
       rr(g,px+4,py-4,TS-8,TS+2,6); g.stroke(); g.setLineDash([]);
@@ -1391,7 +1386,7 @@ function drawStore(){
   drawFixture(g,18,9.5,"🪴","#3f7a4f","");
   g.fillStyle="#12202f"; g.fillRect(10*TS,12*TS,4*TS,TS);
   g.strokeStyle="#3fb950"; g.lineWidth=2; g.strokeRect(10*TS+4,12*TS+4,4*TS-8,TS-8);
-  g.fillStyle="#3fb950"; g.font="10px system-ui"; g.fillText("🚪 IN / OUT",12*TS,12.5*TS);
+  g.fillStyle="#3fb950"; g.font="12px system-ui"; g.fillText("🚪 IN / OUT",12*TS,12.5*TS);
   for(const c of ST.customers){
     const bob=(c.phase==="in"||c.phase==="walkShelf"||c.phase==="out")?Math.sin(ST.t*9+c.hue)*1.4:0;
     g.fillStyle="rgba(0,0,0,.3)"; g.beginPath(); g.ellipse(c.x*TS,c.y*TS+9,8,3.5,0,0,7); g.fill();
@@ -1399,7 +1394,7 @@ function drawStore(){
     g.beginPath(); g.arc(c.x*TS,c.y*TS+bob,9,0,7); g.fill();
     g.fillStyle="#0b1220";
     g.beginPath(); g.arc(c.x*TS-3,c.y*TS-2+bob,1.4,0,7); g.arc(c.x*TS+3,c.y*TS-2+bob,1.4,0,7); g.fill();
-    g.fillStyle=c.collector?"#ffd76a":"#cbd6e2"; g.font="10px system-ui";
+    g.fillStyle=c.collector?"#ffd76a":"#cbd6e2"; g.font="12px system-ui";
     g.fillText((c.collector?"🧢 ":"")+"$"+c.wallet, c.x*TS, c.y*TS-16+bob);
     if(c.phase==="browse"){ g.fillStyle="#8b9bb0"; g.fillText("…", c.x*TS+16, c.y*TS-8); }
   }
@@ -1409,34 +1404,21 @@ function drawStore(){
   g.strokeStyle="#231a02"; g.lineWidth=2.5; g.stroke();
   g.fillStyle="#231a02";
   g.beginPath(); g.arc(p.x*TS-3,p.y*TS-2,1.6,0,7); g.arc(p.x*TS+3,p.y*TS-2,1.6,0,7); g.fill();
-  g.font="bold 9px system-ui"; g.fillText("you", p.x*TS, p.y*TS+3);
+  g.font="bold 10px system-ui"; g.fillText("you", p.x*TS, p.y*TS+22);
   for(const f of ST.floats){
     g.globalAlpha=Math.max(0,1-f.t/1.8);
     g.fillStyle=f.txt.startsWith("+")?"#7dff9b":f.txt.startsWith("-")?"#ff9d95":"#ffd76a";
-    g.font="bold 13px system-ui"; g.fillText(f.txt, f.x*TS, f.y*TS);
+    g.font="bold 15px system-ui"; g.fillText(f.txt, f.x*TS, f.y*TS);
     g.globalAlpha=1;
   }
   const live=$("storeLive");
   if(live) live.textContent=`in store: ${ST.customers.length} · served: ${S.stats.custServed||0} for ${fmt(S.stats.custSales||0)}`;
 }
 function initStore(){
-  const km={ArrowUp:"up",w:"up",W:"up",ArrowDown:"down",s:"down",S:"down",ArrowLeft:"left",a:"left",A:"left",ArrowRight:"right",d:"right",D:"right"};
-  window.addEventListener("keydown",e=>{
-    if(e.target&&(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")) return;
-    const k=km[e.key];
-    if(k){ ST.keys[k]=true; ST.target=null; if(S.tab==="store") e.preventDefault(); }
-  });
-  window.addEventListener("keyup",e=>{ const k=km[e.key]; if(k) ST.keys[k]=false; });
   const cv=$("storeCanvas");
   cv.addEventListener("pointerdown",e=>{
     const r=cv.getBoundingClientRect();
     storeTap((e.clientX-r.left)/r.width*24,(e.clientY-r.top)/r.height*13);
-  });
-  document.querySelectorAll("#touchCtl [data-dir]").forEach(b=>{
-    const on=e=>{e.preventDefault(); ST.keys[b.dataset.dir]=true; ST.target=null;};
-    const off=e=>{e.preventDefault(); ST.keys[b.dataset.dir]=false;};
-    b.addEventListener("pointerdown",on); b.addEventListener("pointerup",off);
-    b.addEventListener("pointerleave",off); b.addEventListener("pointercancel",off);
   });
   $("spDone").onclick=()=>$("shelfPop").classList.remove("show");
   $("shelfPop").addEventListener("click",e=>{ if(e.target.id==="shelfPop") $("shelfPop").classList.remove("show"); });
