@@ -26,7 +26,16 @@ Then open `http://localhost:8000/`.
 
 ## Android
 
-`android/DeckDollar-v3.7-debug.apk` is a WebView-wrapper build (the game is bundled and served from the `appassets.androidplatform.net` https origin, so API calls and localStorage behave like a normal site). Debug-signed; install directly.
+The `android/` directory contains the full WebView-wrapper build project (plain Activity + androidx.webkit `WebViewAssetLoader`; the game is bundled at `app/src/main/assets/index.html` and served from the `https://appassets.androidplatform.net` origin, so API calls and localStorage behave like a normal secure site).
+
+- Prebuilt: `android/DeckDollar-v3.7-debug.apk` (debug-signed — install directly), also attached to the GitHub release
+- Rebuild:
+
+```bash
+cp index.html android/app/src/main/assets/
+cd android && gradle :app:assembleDebug   # AGP 8.5.2 / Kotlin 2.0.21 / Gradle 8.7, SDK 35
+# output: app/build/outputs/apk/debug/app-debug.apk
+```
 
 ## Data & credits
 
