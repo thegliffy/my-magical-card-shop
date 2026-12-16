@@ -733,10 +733,9 @@ function shelfAction(act,t){
 
 /* ---- pack pulling (real cards via Scryfall random; collector packs use print-level frame queries) ----
    Collector structure researched from Wizards' "Collecting Reality Fracture" (2026):
-   15 cards + art card/token — 4 foil commons, 2 foil uncommons, 3 foil uncommons (1 special-frame),
+   15 cards — 4 foil commons, 2 foil uncommons, 3 foil uncommons (1 special-frame),
    1 foil art land, 1 foil rare/mythic (~17% mythic), 1 special-frame rare, 2 booster-fun rares,
-   1 foil booster-fun rare/mythic (~20% mythic; <1% serialized headliner = our "god pack", ×3 value);
-   65% of packs carry a foil token, else an art card. */
+   1 foil booster-fun rare/mythic (~20% mythic; <1% serialized headliner = our "god pack", ×3 value). */
 async function pullQuery(setCode, qstr, unique, extras){
   const mk = excl => {
     let q = `set:${setCode}${qstr?" "+qstr:""}` + (excl?" -f:story":"");
@@ -784,7 +783,7 @@ function toCard(d, pm){
     set:(d.set||"").toUpperCase(), cn:d.collector_number||"", url:d.scryfall_uri||null, foil };
 }
 /* play booster (Wizards spec): 7 commons, 3 uncommons, rare-or-mythic 12.5%, land, wildcard,
-   guaranteed foil wildcard (real foil print), token/art card */
+   guaranteed foil wildcard (real foil print) */
 function playPackSpec(){
   const slots=[];
   for(let i=0;i<7;i++) slots.push({label:"common", q:"rarity:common"});
@@ -793,10 +792,9 @@ function playPackSpec(){
   slots.push({label:"land", q:"type:land"});
   slots.push({label:"wildcard", q:""});
   slots.push({label:"foil wild", q:"is:foil", print:true});
-  slots.push({label:"token/art", q:"type:token", extras:true, token:true});
   return slots;
 }
-/* collector booster — see research note above; 15 cards + token/art */
+/* collector booster — see research note above; 15 cards */
 function collectorPackSpec(){
   const s=[]; const serial = Math.random() < 1/300;
   for(let i=0;i<4;i++) s.push({label:"foil common", q:"rarity:common is:foil", fb:"rarity:common", print:true});
@@ -810,8 +808,6 @@ function collectorPackSpec(){
   s.push({label: serial?"SERIALIZED ✨":"foil booster fun",
     q:`rarity:${Math.random()<0.20?"mythic":"rare"} (border:borderless or is:extendedart or frame:showcase or is:fullart) is:foil`,
     fb:"rarity:rare is:foil", fb2:`rarity:${serial?"mythic":"rare"}`, print:true, serial});
-  s.push(Math.random()<0.65 ? {label:"foil token", q:"type:token", extras:true, token:true}
-                            : {label:"art card", q:"", token:true});
   return s;
 }
 /* commander deck: commander + 3 rares + 7 uncommons + 9 commons + 20-land lot */
@@ -844,11 +840,10 @@ async function openPack(type){
   $("packDone").disabled=true; $("packDone").textContent="Tearing…";
   $("overlay").classList.add("show");
 
-  /* staggered parallel fetch (Scryfall-friendly pacing); token/art slots are placeholders, never fetched */
-  const proms = slots.map((sl,i)=> new Promise(res=>{
-    if(sl.token){ res(null); return; }
-    setTimeout(async()=>{ res(await pullSlot(setCode, sl)); }, i*150 + Math.random()*70);
-  }));
+  /* staggered parallel fetch (Scryfall-friendly pacing) */
+  const proms = slots.map((sl,i)=> new Promise(res=>setTimeout(async()=>{
+    res(await pullSlot(setCode, sl));
+  }, i*150 + Math.random()*70)));
 
   function showPulled(el, r, sl){
     let c = toCard(r.d, r.print ? "print" : (sl.print ? true : false));
@@ -856,7 +851,6 @@ async function openPack(type){
     if(r.print) c.print=true;
     if(sl.serial){ c.price = Math.round(c.price*3*100)/100; c.name = c.name+" (serialized)"; }
     if(sl.lot){ c.price = c.price*sl.lot; c.name = `${sl.lot}× ${c.name}`; }
-    if(sl.token) c.price = 0;
     if(c.price > (S.stats.best?S.stats.best.price:0)) S.stats.best = {name:c.name, price:c.price, img:c.img, set:c.set};
     const idx=pack.items.length;
     pack.items.push({...c, acq:c.price, sell:false, serial:!!sl.serial, uid:S.uid++});
@@ -887,15 +881,7 @@ async function openPack(type){
   /* cards appear independently as each pull resolves, instead of waiting in slot order */
   await Promise.all(slots.map((sl,i)=> proms[i].then(r=>{
     const el=els[i];
-    if(!r){
-      if(sl.token){ /* token/art has no market value — placeholder */
-        el.classList.remove("pending");
-        el.classList.add("flipped");
-        el.querySelector(".front").innerHTML=`<div style="padding:14px;font-size:12px;color:var(--dim)">${sl.label==="art card"?"🎨 Art card":"🎟 Token / Art card"}<div style="margin-top:6px;font-weight:700;color:var(--ink)">$0.00</div></div>`;
-        return;
-      }
-      el.remove(); failed.push(sl); return;
-    }
+    if(!r){ el.remove(); failed.push(sl); return; }
     showPulled(el, r, sl);
   })));
   /* retry pass for network/rate-limit blips */
