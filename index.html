@@ -405,7 +405,11 @@ async function fetchJSON(url, tries=2){
       if(!r.ok) throw new Error("HTTP "+r.status);
       return await r.json();
     }
-    catch(e){ err=e; if(i<tries) await sleep(450*(i+1)); }
+    catch(e){ err=e;
+      // A 404/400 means the query matched nothing or was invalid — retrying the same query is pointless.
+      if(e && e.message && /^HTTP (400|404)$/.test(e.message)) break;
+      if(i<tries) await sleep(450*(i+1));
+    }
   }
   throw err;
 }
@@ -840,10 +844,11 @@ async function openPack(type){
   $("packDone").disabled=true; $("packDone").textContent="Tearing…";
   $("overlay").classList.add("show");
 
-  /* staggered parallel fetch (Scryfall-friendly pacing), ordered flip */
-  const proms = slots.map((sl,i)=> new Promise(res=>setTimeout(async()=>{
-    res(await pullSlot(setCode, sl));
-  }, i*150 + Math.random()*70)));
+  /* staggered parallel fetch (Scryfall-friendly pacing); token/art slots are placeholders, never fetched */
+  const proms = slots.map((sl,i)=> new Promise(res=>{
+    if(sl.token){ res(null); return; }
+    setTimeout(async()=>{ res(await pullSlot(setCode, sl)); }, i*150 + Math.random()*70);
+  }));
 
   function showPulled(el, r, sl){
     let c = toCard(r.d, r.print ? "print" : (sl.print ? true : false));
@@ -877,22 +882,22 @@ async function openPack(type){
     return el;
   }
   const failed=[];
-  for(let i=0;i<slots.length;i++){
-    const sl=slots[i];
-    const el=makeSlot(sl.label);
-    divs.appendChild(el);
-    const r = await proms[i];
+  const els = slots.map(sl=>makeSlot(sl.label));
+  els.forEach(el=>divs.appendChild(el));
+  /* cards appear independently as each pull resolves, instead of waiting in slot order */
+  await Promise.all(slots.map((sl,i)=> proms[i].then(r=>{
+    const el=els[i];
     if(!r){
       if(sl.token){ /* token/art has no market value — placeholder */
         el.classList.remove("pending");
         el.classList.add("flipped");
         el.querySelector(".front").innerHTML=`<div style="padding:14px;font-size:12px;color:var(--dim)">${sl.label==="art card"?"🎨 Art card":"🎟 Token / Art card"}<div style="margin-top:6px;font-weight:700;color:var(--ink)">$0.00</div></div>`;
-        continue;
+        return;
       }
-      el.remove(); failed.push(sl); continue;
+      el.remove(); failed.push(sl); return;
     }
     showPulled(el, r, sl);
-  }
+  })));
   /* retry pass for network/rate-limit blips */
   let fixedN=0;
   for(const sl of failed){
