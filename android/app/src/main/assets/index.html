@@ -198,7 +198,7 @@
 <body>
 
 <header>
-  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v4.1</span></div>
+  <div class="brand">🃏 Deck &amp; Dollar<span class="sub">TCG card shop tycoon · live Scryfall prices · v4.3</span></div>
   <div class="stats">
     <div class="stat"><label>Cash</label><b id="cash">$0.00</b></div>
     <div class="stat"><label>Sealed stock</label><b id="sealedVal">$0.00</b></div>
@@ -336,7 +336,7 @@ function freeSinglesSlots(){
 function assignLoc(c, used, cp){
   if(S.upgrades.vault && c.price>=50 && used.vault<cp.vault){ used.vault++; return "vault"; }
   if(S.upgrades.glass && c.price>=10 && used.glass<cp.glass){ used.glass++; return "glass"; }
-  if(S.upgrades.bulk && c.price < (S.bulkThreshold||1) && used.bulk<cp.bulk){ used.bulk++; return "bulk"; }
+  if(S.upgrades.bulk && c.price < (S.bulkThreshold??1) && used.bulk<cp.bulk){ used.bulk++; return "bulk"; }
   if(used.std<cp.singles){ used.std++; return "std"; }
   return null;
 }
@@ -377,21 +377,41 @@ function freshState(){
     priceCache:{sets:{}}, setsCache:null,
     lastCheck:null, uid:1};
 }
-let S = load() || freshState();
-if(S.bulkThreshold==null) S.bulkThreshold=1.00;   // migrate older v3 saves
-if(!S.priceCache) S.priceCache={sets:{}};
-for(const k of ["play","collector"]) if(!S.packs[k].lots) S.packs[k].lots=[];
-for(const k of ["bundle","commander"]) if(!S.units[k].lots) S.units[k].lots=[];
-if(S.setsCache===undefined) S.setsCache=null;
-if(!S.tab) S.tab="overview";
-if(S.stats){ S.stats.ripN=S.stats.ripN||0; S.stats.ripVal=S.stats.ripVal||0; }
+/* migrate: merge a loaded save over freshState so partial/older saves can't crash startup
+   (missing stats/retail/uid used to blow up renderStats/renderShelf or make cards unsellable) */
+function migrate(v){
+  const f = freshState();
+  if(!v) return f;
+  const s = Object.assign(f, v);
+  s.packs = { play: Object.assign({}, f.packs.play, v.packs&&v.packs.play||{}),
+              collector: Object.assign({}, f.packs.collector, v.packs&&v.packs.collector||{}) };
+  s.units = { bundle: Object.assign({}, f.units.bundle, v.units&&v.units.bundle||{}),
+              commander: Object.assign({}, f.units.commander, v.units&&v.units.commander||{}) };
+  s.upgrades = Object.assign({}, f.upgrades, v.upgrades||{});
+  s.stats = Object.assign({}, f.stats, v.stats||{});
+  s.retail = Object.assign({}, f.retail, v.retail||{});
+  if(!Array.isArray(s.singles)) s.singles = [];
+  if(!Array.isArray(s.shelves) || s.shelves.length!==6) s.shelves = f.shelves;
+  if(!s.priceCache || !s.priceCache.sets) s.priceCache = {sets:{}};
+  if(s.setsCache===undefined) s.setsCache = null;
+  if(!s.tab) s.tab = "store";
+  if(s.bulkThreshold==null) s.bulkThreshold = 1.00;
+  for(const k of ["play","collector"]) if(!Array.isArray(s.packs[k].lots)) s.packs[k].lots=[];
+  for(const k of ["bundle","commander"]) if(!Array.isArray(s.units[k].lots)) s.units[k].lots=[];
+  s.stats.opened=s.stats.opened||0; s.stats.ripN=s.stats.ripN||0; s.stats.ripVal=s.stats.ripVal||0;
+  let mx=0; for(const c of s.singles) if(typeof c.uid==="number" && c.uid>mx) mx=c.uid;   // repair lost/NaN uids
+  if(!(typeof s.uid==="number" && s.uid>mx)) s.uid = mx+1;
+  for(const c of s.singles) if(!(typeof c.uid==="number" && c.uid>0)) c.uid = s.uid++;
+  return s;
+}
+let S = migrate(load());
 function load(){ try{ const v=JSON.parse(localStorage.getItem("deckdollar_v3"));
   return (v&&v.packs&&v.singles&&v.units&&v.upgrades)?v:null; }catch(e){ return null; } }
 function save(){ try{ localStorage.setItem("deckdollar_v3", JSON.stringify(S)); }catch(e){} }
 
 /* ---- helpers ---- */
 const fmt = n => "$" + (n||0).toFixed(2);
-const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;"}[c]));
+const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[c]));
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 /* transport: direct only — Scryfall sends ACAO:* so it works from any origin we serve on.
    (A sticky proxy-chain previously poisoned every request after one transient TypeError.) */
@@ -400,7 +420,7 @@ async function fetchJSON(url, tries=2){
   for(let i=0;i<=tries;i++){
     await rateGate();
     try{
-      const r = await fetch(url,{signal:AbortSignal.timeout(9000)});
+      const r = await fetch(url, (window.AbortSignal&&AbortSignal.timeout)?{signal:AbortSignal.timeout(9000)}:{});  // older WebViews lack AbortSignal.timeout
       if(r.status===429){ err=new Error("HTTP 429"); await sleep(2000+Math.random()*1500); continue; }
       if(!r.ok) throw new Error("HTTP "+r.status);
       return await r.json();
@@ -542,12 +562,13 @@ async function fetchSetTable(code){
     const d = await fetchJSON(url);
     for(const c of d.data){
       const p = parseFloat(c.prices&&c.prices.usd), pf = parseFloat(c.prices&&c.prices.usd_foil);
-      const v = isNaN(p)?0:p;
-      byRar.any.push(v);
       imgs.push(c.image_uris&&(c.image_uris.small||c.image_uris.normal)||null);
+      if(!isNaN(p)){                                   // unpriced cards must not dilute averages as $0
+        byRar.any.push(p);
+        if(/land/i.test(c.type_line||"")) byRar.land.push(p);
+        if(byRar[c.rarity]) byRar[c.rarity].push(p);
+      }
       if(!isNaN(pf)) byRar.anyFoil.push(pf);
-      if(/land/i.test(c.type_line||"")) byRar.land.push(v);
-      if(byRar[c.rarity]) byRar[c.rarity].push(v);
       if(!isNaN(pf) && byRar.foilByRar[c.rarity]) byRar.foilByRar[c.rarity].push(pf);
     }
     url = d.has_more ? d.next_page : null;
@@ -584,10 +605,13 @@ async function setPriceTable(code){
 }
 
 /* ---- wholesale order sheet ---- */
+let _osGen = 0;
 async function renderOrderSheet(){
+  const gen = ++_osGen;
   const body=$("orderBody"); const s=currentSet(); const ub=isUB(s.name);
   body.innerHTML = `<tr><th>Product</th><th class="num">Trade cost</th><th class="num">Live est. card value</th><th class="num">Order</th></tr>`;
   const t = await setPriceTable(s.code).catch(()=>null);
+  if(gen !== _osGen) return;   // a newer render won the race — don't paint a stale set over it
   const pc=S.priceCache && S.priceCache.sets[s.code];
   const age=pc&&pc.t? Date.now()-pc.t : null;
   $("orderNote").innerHTML = t
@@ -718,7 +742,8 @@ function shelfAction(act,t){
     const per=S.units.bundle.cost/9;
     const pool=S.packs.play; const n=pool.n+add;
     pool.cost = n? (pool.n*pool.cost + per*add)/n : 0; pool.n=n;
-    const bl=S.units.bundle.lots.find(l=>l.n>=0);
+    const bl=S.units.bundle.lots.find(l=>l.n>0);       // consume the actual bundle lot
+    if(bl) bl.n--;
     if(add) lotGive(pool, (bl&&bl.set)||currentSet().code, add);
     let extra="";
     if(over){ const got=over*S.retail.play; S.cash+=got; S.stats.soldPacks+=over;
@@ -836,6 +861,7 @@ async function openPack(type){
 
   const divs=$("slots"); divs.innerHTML="";
   pack={items:[], type, costPer};
+  S.pack=pack;   // mirror into saved state: a save() mid-rip persists the pack we already paid for
   $("packName").textContent = `${PACK_LABEL[type]} from ${setCode.toUpperCase()} — ripping…`;
   $("packDone").disabled=true; $("packDone").textContent="Tearing…";
   $("overlay").classList.add("show");
@@ -900,7 +926,7 @@ async function openPack(type){
     probeNet();
     if(type==="commander")S.units.commander.n++;else S.packs[type].n++;
     lot.n++;
-    S.stats.opened--; save(); $("overlay").classList.remove("show"); renderAll(); return;
+    S.stats.opened--; S.pack=null; save(); $("overlay").classList.remove("show"); renderAll(); return;
   }
   S.stats.ripN=(S.stats.ripN||0)+1; S.stats.ripVal=(S.stats.ripVal||0)+tot;
   $("packDone").disabled=false; $("packDone").textContent="Done — to the shelf";
@@ -921,12 +947,44 @@ function finishPack(){
     if(loc){ c.loc=loc; c.ts=Date.now(); S.singles.push(c); }
     else { const got=c.price*0.9; S.cash+=got; overflow++; ovt+=got; }
   }
-  pack=null; save();
+  pack=null; S.pack=null; save();
   $("overlay").classList.remove("show");
   if(selling.length) blip(980,.12,"square",.04);
   toast(`Kept ${keeping.length-overflow}, sold ${selling.length} for ${fmt(tot)}`
     + (overflow?` · ${overflow} overflow quick-sold at 90% (${fmt(ovt)})`:""));
   renderAll();
+}
+
+/* restore a pack that was still open when the page reloaded (S.pack persisted by save()).
+   Empty half-rip -> refund the pack; partial -> show what resolved, Done finishes it. */
+function restorePack(){
+  const sp=S.pack;
+  if(!sp || !Array.isArray(sp.items)){ S.pack=null; return; }
+  if(!sp.items.length){
+    if(sp.type==="commander") S.units.commander.n++; else if(S.packs[sp.type]) S.packs[sp.type].n++;
+    S.stats.opened=Math.max(0,(S.stats.opened||0)-1);
+    S.pack=null; save(); toast("Rip was interrupted — pack returned to the shelf.");
+    return;
+  }
+  pack=sp;
+  const divs=$("slots"); divs.innerHTML="";
+  pack.items.forEach((c,idx)=>{
+    const el=document.createElement("div");
+    el.className="card flipped r-"+String(c.rarity||"common")[0].toLowerCase()+(c.foil?" foil":"")+(c.serial?" ser":"");
+    el.innerHTML=`<div class="inner">
+      <div class="face back"><div class="pk">🎴</div><div class="pkname">ripped</div></div>
+      <div class="face front">${c.img?`<img src="${cacheImg(c.img)}" alt="" onerror="this.style.display='none'">`:`<div style="padding:10px;font-size:12px">${esc(c.name)}</div>`}
+      <div class="priceTag"><span>${fmt(c.price)}</span><span class="nm">${esc(c.name)}</span></div></div></div>
+      <div class="mark">SOLD</div>`;
+    if(c.sell) el.classList.add("selling");
+    el.onclick=()=>{ pack.items[idx].sell=!pack.items[idx].sell;
+      el.classList.toggle("selling",pack.items[idx].sell); blip(pack.items[idx].sell?300:640,.05); updatePackTotal(); };
+    divs.appendChild(el);
+  });
+  $("packName").textContent=`${PACK_LABEL[pack.type]||"Pack"} — finished from last session`;
+  $("packDone").disabled=false; $("packDone").textContent="Done — to the shelf";
+  $("overlay").classList.add("show");
+  updatePackTotal();
 }
 
 /* ---- live price refresh ---- */
@@ -943,9 +1001,10 @@ async function refreshPrices(){
       const d=await fetchJSON(`${SF}/cards/${id}`,1);
       const usd=parseFloat(d.prices&&d.prices.usd), usdf=parseFloat(d.prices&&d.prices.usd_foil);
       for(const it of byId[id]){
-        const base = it.print ? (isNaN(usd)?0:usd)
-                   : it.foil ? (!isNaN(usdf)?usdf:(isNaN(usd)?0:usd*1.35))
-                   : (isNaN(usd)?0:usd);
+        const base = it.print ? (!isNaN(usd)?usd:(!isNaN(usdf)?usdf:null))    // print: own usd, else its foil price
+                   : it.foil ? (!isNaN(usdf)?usdf:(isNaN(usd)?null:usd*1.35))
+                   : (!isNaN(usd)?usd:null);
+        if(base===null) continue;                    // nothing priced right now — keep last known price
         const p = Math.round(base*(it.pmul||1)*100)/100;
         if(Math.abs(p-it.price)>0.001){ movers++; it.price=p; }
       }
@@ -1023,7 +1082,7 @@ function renderUpgrades(){
       : st.owned ? `<button disabled>Owned ✓</button>`
       : `<button class="primary" data-up="${def.k}" ${S.cash>=st.cost?"":"disabled"}>Buy ${fmt(st.cost)}</button>`;
     const extra = (def.k==="bulk" && st.owned) ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <label class="note">bin cards &lt; $<input type="number" id="bulkTh" step="0.25" min="0" value="${(S.bulkThreshold||1).toFixed(2)}" style="width:74px"></label>
+        <label class="note">bin cards &lt; $<input type="number" id="bulkTh" step="0.25" min="0" value="${(S.bulkThreshold??1).toFixed(2)}" style="width:74px"></label>
         <button id="emptyBin">Empty bin (${singlesByLoc().bulk})</button></div>` : "";
     return `<div class="upCard ${st.owned||st.max?"done":""}">
       <h3>${def.n} <span class="lvl">${st.label}</span></h3>
@@ -1082,7 +1141,7 @@ function renderSingles(){
   $("invCount").textContent=`(${S.singles.length} card${S.singles.length===1?"":"s"})`;
   $("invVal2").textContent=fmt(singlesValue());
   const parts=[`shelf ${u.std}/${cp.singles}${u.std>=cp.singles?' <span class="capfull">FULL</span>':""}`];
-  if(cp.bulk) parts.push(`🪣 ${u.bulk}/${cp.bulk} under ${fmt(S.bulkThreshold||1)}`);
+  if(cp.bulk) parts.push(`🪣 ${u.bulk}/${cp.bulk} under ${fmt(S.bulkThreshold??1)}`);
   if(cp.glass) parts.push(`💎 ${u.glass}/${cp.glass} +5%`);
   if(cp.vault) parts.push(`🔒 ${u.vault}/${cp.vault} +10%`);
   $("singlesCap").innerHTML=parts.join(" · ");
@@ -1263,10 +1322,11 @@ function saleAtShelf(c){
     return z.p;
   }
   if(shelfStock(sh.p)<=0) return null;
-  if(sh.p==="playpack"){S.packs.play.n--;S.stats.soldPacks++;}
-  else if(sh.p==="colpack"){S.packs.collector.n--;S.stats.soldPacks++;}
-  else if(sh.p==="bundle"){S.units.bundle.n--;S.stats.soldUnits++;}
-  else if(sh.p==="deck"){S.units.commander.n--;S.stats.soldUnits++;}
+  const pool = sh.p==="playpack"?S.packs.play : sh.p==="colpack"?S.packs.collector
+             : sh.p==="bundle"?S.units.bundle : sh.p==="deck"?S.units.commander : null;
+  if(!pool) return null;
+  pool.n--; const cl=pool.lots.find(l=>l.n>0); if(cl) cl.n--;   // keep the lot ledger in step
+  if(sh.p==="playpack"||sh.p==="colpack") S.stats.soldPacks++; else S.stats.soldUnits++;
   return sh.price;
 }
 function reached(c){ return Math.hypot(c.dest.x-c.x,c.dest.y-c.y)<0.25; }
@@ -1526,6 +1586,7 @@ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>showTab(b.dataset.tab
   renderAll();
   initStore();
   showTab(S.tab||"store");
+  restorePack();
   probeNet();
   // singles prices: auto-refresh once a day (manual button always available; failures keep old prices)
   if(S.singles.length && Date.now()-(S.lastCheck||0) > DAY) refreshPrices();

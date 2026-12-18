@@ -9,8 +9,8 @@ android {
         applicationId = "tv.gliffy.deckdollar"
         minSdk = 24
         targetSdk = 35
-        versionCode = 12
-        versionName = "4.2"
+        versionCode = 13
+        versionName = "4.3"
     }
     buildTypes {
         release {
